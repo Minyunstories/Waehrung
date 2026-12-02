@@ -1,5 +1,6 @@
 import { computeMonth } from '../model/budget'
-import { goalStatus, sortCategories } from '../model/goals'
+import { categoryStatus, sortCategories } from '../model/goals'
+import { dueInMonth } from '../schedules/dates'
 import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Goal, type Split, type Transaction } from '../model/types'
 import { getRecord, listAll, listLive, putMany, putRecords } from './db'
 
@@ -242,17 +243,19 @@ export async function setGoal(categoryId: string, goal: Goal | null): Promise<vo
 }
 
 /**
- * Assigns to every visible category with a goal what it still needs in `month`, in the order of the
+ * Assigns to every visible category with a goal or a repeating expense due what it still needs in `month`, in the order of the
  * budget table, as long as „Zu verteilen“ lasts; with `only`, just those categories. Returns the cents assigned.
  */
 export async function fillGoals(month: string, only?: ReadonlySet<string>): Promise<number> {
-  const [groups, categories, assignments, transactions] = await Promise.all([
+  const [groups, categories, assignments, transactions, schedules] = await Promise.all([
     listLive('groups'),
     listAll('categories'),
     listAll('assignments'),
     listAll('transactions'),
+    listLive('schedules'),
   ])
   const summary = computeMonth({ categories, assignments, transactions }, month)
+  const bills = dueInMonth(schedules, month)
   let left = summary.readyToAssign
   let total = 0
   // The same order as the budget table (groups by order, inside a group by order or by due date).
@@ -260,11 +263,11 @@ export async function fillGoals(month: string, only?: ReadonlySet<string>): Prom
   const ordered = [...groups]
     .sort(byOrderName)
     .flatMap((g) => sortCategories(visible.filter((c) => c.groupId === g.id), !!g.sortByDue, month))
-    .filter((c) => c.goal && (!only || only.has(c.id)))
+    .filter((c) => !only || only.has(c.id))
   for (const category of ordered) {
     if (left <= 0) break
     const row = summary.rows.get(category.id) ?? { assigned: 0, activity: 0, available: 0 }
-    const give = Math.min(goalStatus(category.goal!, row, month).need, left)
+    const give = Math.min(categoryStatus(category.goal, bills.get(category.id), row, month)?.need ?? 0, left)
     if (give <= 0) continue
     await assign(month, category.id, row.assigned + give)
     left -= give

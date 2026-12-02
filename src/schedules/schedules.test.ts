@@ -2,7 +2,8 @@ import { beforeEach, expect, test } from 'vitest'
 import { clearAll, getRecord, listAll, listLive, mergeIncoming, putRecords } from '../storage/db'
 import { createAccount, deleteTransaction } from '../storage/records'
 import { createSchedule, generateDue, nextDate, occurrences, saveSchedule } from './schedules'
-import type { Schedule } from '../model/types'
+import { READY, type Schedule } from '../model/types'
+import { dueInMonth } from './dates'
 
 beforeEach(async () => {
   await clearAll()
@@ -75,4 +76,21 @@ test('changing the rhythm later does not fill in past dates', async () => {
   expect(await generateDue('2026-12-09')).toBe(1)
   expect(occurrences({ ...s, every: 'week', from: '2026-12-02' }, '2026-12-16')).toEqual(['2026-12-03', '2026-12-10'])
   expect(nextDate({ ...s, from: '2026-12-20' }, '2026-12-02')).toBe('2027-01-15')
+})
+
+test('repeating expenses due in a month, per category', () => {
+  const sport = { ...schedule('2026-12-04', 'month'), template: { ...schedule('', 'month').template, amount: -1300, categoryId: 'sport' } }
+  const weekly = { ...schedule('2026-12-01', 'week'), id: 'w', template: { ...schedule('', 'month').template, amount: -1000, categoryId: 'food' } }
+  const salary = { ...schedule('2026-12-01', 'month'), id: 'p', template: { ...schedule('', 'month').template, amount: 250000, categoryId: READY } }
+  const yearly = { ...schedule('2026-03-10', 'year'), id: 'y', template: { ...schedule('', 'month').template, amount: -31000, categoryId: 'tax' } }
+  const due = dueInMonth([sport, weekly, salary, yearly], '2027-01')
+  expect(due.get('sport')).toEqual({ amount: 1300, first: '2027-01-04', times: 1 })
+  // Weekly from 01.12.: 05., 12., 19., 26. January.
+  expect(due.get('food')).toEqual({ amount: 4000, first: '2027-01-05', times: 4 })
+  expect(due.has(READY)).toBe(false)
+  expect(due.has('tax')).toBe(false)
+  expect(dueInMonth([yearly], '2027-03').get('tax')).toEqual({ amount: 31000, first: '2027-03-10', times: 1 })
+  // Ended schedules and dates before the start do not count.
+  expect(dueInMonth([{ ...sport, until: '2026-12-31' }], '2027-01').size).toBe(0)
+  expect(dueInMonth([sport], '2026-11').size).toBe(0)
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { goalStatus, isValidGoal, nextDue, sortCategories } from './goals'
+import { categoryStatus, goalStatus, isValidGoal, nextDue, sortCategories } from './goals'
 import type { Goal } from './types'
 
 // No spending this month: available = carried over + assigned.
@@ -87,4 +87,21 @@ test('sortCategories: by due date when asked, the rest after, by order', () => {
   ]
   expect(sortCategories(list, true, '2026-12').map((x) => x.name)).toEqual(['Nikolaus', 'Reifen', 'Rückmeldung', 'Parship', 'Alt'])
   expect(sortCategories(list, false, '2026-12').map((x) => x.name)).toEqual(['Rückmeldung', 'Nikolaus', 'Parship', 'Reifen', 'Alt'])
+})
+
+describe('categoryStatus', () => {
+  const bill = { amount: 1300, first: '2027-01-04', times: 1 }
+  test('a repeating expense due this month asks for what is not covered yet', () => {
+    expect(categoryStatus(undefined, bill, row(0, 0), '2027-01')).toEqual({ need: 1300, progress: 0, done: false, bill })
+    // 5 € came over, 3 € assigned: 5 € still missing.
+    expect(categoryStatus(undefined, bill, row(300, 800), '2027-01')).toMatchObject({ need: 500 })
+    // Paid already this month: the payment does not ask for the money again.
+    expect(categoryStatus(undefined, bill, { assigned: 1300, activity: -1300, available: 0 }, '2027-01')).toMatchObject({ need: 0, done: true })
+  })
+
+  test('the larger of goal and bill wins; neither gives null', () => {
+    expect(categoryStatus({ kind: 'monthly', amount: 5000 }, bill, row(0, 0), '2027-01')).toEqual({ need: 5000, progress: 0, done: false })
+    expect(categoryStatus({ kind: 'balance', amount: 5000 }, bill, row(0, 0), '2027-01')).toMatchObject({ need: 1300, bill })
+    expect(categoryStatus(undefined, undefined, row(0, 0), '2027-01')).toBeNull()
+  })
 })

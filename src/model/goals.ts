@@ -1,12 +1,21 @@
 import type { CategoryMonth } from './budget'
 import type { Category, Goal } from './types'
 
+/** Repeating expenses due in one month for one category: cents (positive), first date, number of payments. */
+export interface Bill {
+  amount: number
+  first: string
+  times: number
+}
+
 export interface GoalStatus {
   /** Cents still to assign this month to stay on track. */
   need: number
   /** 0..1 */
   progress: number
   done: boolean
+  /** Set when repeating expenses due this month ask for more than the goal: their total and first date. */
+  bill?: Bill
 }
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -57,6 +66,25 @@ export function goalStatus(goal: Goal, row: CategoryMonth, month: string): GoalS
   const rate = Math.max(0, Math.ceil((goal.amount - start) / left))
   const need = Math.max(0, rate - row.assigned)
   return { need, progress, done: need === 0 }
+}
+
+/**
+ * What a category needs in `month`: its goal, and the repeating expenses due that month (`bill`).
+ * A bill counts like a goal due this month: what came over from last month plus this month's
+ * assignment should cover it. The larger need wins; null when there is neither goal nor bill.
+ */
+export function categoryStatus(
+  goal: Goal | undefined,
+  bill: Bill | undefined,
+  row: CategoryMonth,
+  month: string,
+): GoalStatus | null {
+  const fromGoal = goal ? goalStatus(goal, row, month) : null
+  if (!bill || bill.amount <= 0) return fromGoal
+  const covered = row.available - row.activity
+  const need = Math.max(0, bill.amount - covered)
+  if (fromGoal && fromGoal.need >= need) return fromGoal
+  return { need, progress: clamp(covered / bill.amount), done: need === 0, bill }
 }
 
 export function isValidGoal(value: unknown): value is Goal {

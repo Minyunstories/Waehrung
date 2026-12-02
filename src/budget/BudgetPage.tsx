@@ -3,7 +3,8 @@ import type { BudgetSnapshot } from '../app/useBudget'
 import { formatAmount } from '../lib/money'
 import { addMonths, MONTH_NAMES, monthLabel, thisMonth } from '../lib/months'
 import { computeMonth } from '../model/budget'
-import { goalStatus, nextDue, sortCategories, type GoalStatus } from '../model/goals'
+import { categoryStatus, nextDue, sortCategories, type GoalStatus } from '../model/goals'
+import { dueInMonth } from '../schedules/dates'
 import { READY, type Category } from '../model/types'
 import { fillGoals, placeCategory, placeGroup } from '../storage/records'
 import { Icon } from '../ui/Icon'
@@ -26,6 +27,11 @@ function storedMonth(): string {
 }
 
 function goalText(category: Category, status: GoalStatus, available: number, month: string): string {
+  if (status.bill) {
+    const day = `${status.bill.first.slice(8, 10)}.${status.bill.first.slice(5, 7)}.`
+    const due = `${formatAmount(status.bill.amount)} fällig ${status.bill.times > 1 ? 'ab' : 'am'} ${day}`
+    return status.need > 0 ? `${due} · noch ${formatAmount(status.need)} diesen Monat` : `${due} · gedeckt`
+  }
   const goal = category.goal!
   if (goal.kind === 'yearly') {
     const due = `${formatAmount(goal.amount)} im ${MONTH_NAMES[goal.dueMonth! - 1]}`
@@ -95,8 +101,11 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   const summary = useMemo(() => computeMonth(data, month), [data, month])
   const goals = useMemo(() => {
     const result = new Map<string, GoalStatus>()
+    const bills = dueInMonth(data.schedules, month)
     for (const c of data.categories) {
-      if (c.goal && !c.hidden) result.set(c.id, goalStatus(c.goal, summary.rows.get(c.id) ?? { assigned: 0, activity: 0, available: 0 }, month))
+      if (c.hidden) continue
+      const status = categoryStatus(c.goal, bills.get(c.id), summary.rows.get(c.id) ?? { assigned: 0, activity: 0, available: 0 }, month)
+      if (status) result.set(c.id, status)
     }
     return result
   }, [data, summary, month])

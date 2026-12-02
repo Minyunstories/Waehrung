@@ -6,6 +6,7 @@ import {
   payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, placeCategory, placeGroup, assignEach, type TransactionDraft,
 } from './records'
 import { READY, SPLIT } from '../model/types'
+import { createSchedule } from '../schedules/schedules'
 
 beforeEach(async () => {
   await clearAll()
@@ -200,6 +201,16 @@ test('filling goals assigns what is missing, in table order, as far as „Zu ver
   expect((await getRecord('assignments', `2026-12:${phone}`))!.amount).toBe(2000)
   expect((await getRecord('assignments', `2026-12:${later}`))!.amount).toBe(3000)
   expect(await fillGoals('2026-12')).toBe(0)
+})
+
+test('filling also covers repeating expenses due in the month', async () => {
+  const giro = await createAccount('Giro', 10000, '2026-12-01')
+  const group = await addGroup('Fixkosten')
+  const sport = await addCategory(group, 'Sport')
+  await createSchedule({ start: '2027-01-04', every: 'month', template: { accountId: giro, amount: -1300, payee: 'Verein', categoryId: sport, memo: '' } })
+  expect(await fillGoals('2026-12')).toBe(0)
+  expect(await fillGoals('2027-01')).toBe(1300)
+  expect(await fillGoals('2027-01')).toBe(0)
 })
 
 test('deleting a category that only had money gives the money back to „Zu verteilen“', async () => {
