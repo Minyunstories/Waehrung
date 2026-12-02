@@ -20,19 +20,23 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
         <nav className="nav" aria-label="Bereiche">
           <span className="brand">Budget</span>
           <NavLink to="/" end className="nav-entry">
-            <Icon name="plus" />
+            <Icon name="plus" size={22} />
             <span>Eintragen</span>
           </NavLink>
           <NavLink to="/budget">
-            <Icon name="budget" />
+            <Icon name="pie" size={22} />
             <span>Budget</span>
           </NavLink>
           <NavLink to="/konten">
-            <Icon name="accounts" />
+            <Icon name="card" size={22} />
             <span>Konten</span>
           </NavLink>
+          <NavLink to="/buchungen">
+            <Icon name="castle" size={22} />
+            <span>Buchungen</span>
+          </NavLink>
           <NavLink to="/einstellungen">
-            <Icon name="settings" />
+            <Icon name="gear" size={22} />
             <span>Einstellungen</span>
           </NavLink>
           <SyncBadge />
@@ -44,7 +48,7 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
           </button>
         )}
       </div>
-      {form && <TransactionForm data={data} initial={form.transaction} accountId={form.accountId} onClose={() => setForm(null)} />}
+      {form && <TransactionForm data={data} initial={form.transaction} accountId={form.accountId} repeat={form.repeat} onClose={() => setForm(null)} />}
     </TransactionFormContext.Provider>
   )
 }

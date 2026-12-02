@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
-  /* Minze: deep blue-black, soft round cards, fresh mint green. */
-  --bg: #0e1514;
-  --surface: #16201e;
-  --surface-2: #1c2a27;
-  --field: #121b19;
-  --border: #2a3a36;
-  --border-strong: #3a4e48;
-  --text: #e8f1ee;
-  --text-strong: #f4faf8;
-  --text-muted: #93a7a1;
-  --text-soft: #b9c9c4;
+  /* Minze: deep night blue, soft round cards, fresh mint green. */
+  --bg: #0c1118;
+  --surface: #151c26;
+  --surface-2: #1c2532;
+  --field: #111822;
+  --border: #283444;
+  --border-strong: #384659;
+  --text: #e7edf4;
+  --text-strong: #f5f8fc;
+  --text-muted: #94a2b4;
+  --text-soft: #b9c4d2;
   --accent: #3ddc97;
   --accent-soft: rgba(61, 220, 151, 0.15);
   --link-line: rgba(61, 220, 151, 0.65);
@@ -21,7 +21,10 @@
   --danger-soft: rgba(255, 122, 107, 0.16);
   --ok: #3ddc97;
   --warn: #f2c14e;
-  --nav-bg: #0b1110;
+  --nav-bg: #0a0e14;
+  --line: #1a2230;
+  --accent-line: #245046;
+  --chip-text: #d3dce8;
   --font-ui: 'Plus Jakarta Sans', system-ui, sans-serif;
   --radius: 20px;
   --radius-field: 14px;
@@ -155,6 +158,7 @@ input[type='text'] {
 /* Budget additions */
 
 input[type='password'],
+input[type='search'],
 input[type='date'],
 input:not([type]),
 select {
@@ -262,4 +266,13 @@ button {
   margin: 4rem auto;
   padding: 0 1rem;
   text-align: center;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { formatAmount } from '../lib/money'
-import { addMonths, monthLabel, thisMonth } from '../lib/months'
+import { addMonths, MONTH_NAMES, monthLabel, thisMonth } from '../lib/months'
 import { computeMonth } from '../model/budget'
-import { goalStatus, type GoalStatus } from '../model/goals'
+import { goalStatus, nextDue, sortCategories, type GoalStatus } from '../model/goals'
 import { READY, type Category } from '../model/types'
-import { fillGoals } from '../storage/records'
+import { fillGoals, placeCategory, placeGroup } from '../storage/records'
 import { Icon } from '../ui/Icon'
 import { AssignInput } from './AssignInput'
+import { SelectionBar } from './SelectionBar'
 import { GoalDialog } from './GoalDialog'
 import { MoveMoneyDialog, type MoveRequest } from './MoveMoneyDialog'
 import './budget.css'
@@ -24,8 +25,13 @@ function storedMonth(): string {
   return thisMonth()
 }
 
-function goalText(category: Category, status: GoalStatus, available: number): string {
+function goalText(category: Category, status: GoalStatus, available: number, month: string): string {
   const goal = category.goal!
+  if (goal.kind === 'yearly') {
+    const due = `${formatAmount(goal.amount)} im ${MONTH_NAMES[goal.dueMonth! - 1]}`
+    if (status.need > 0) return `${due} · noch ${formatAmount(status.need)} diesen Monat`
+    return nextDue(goal, month) === month ? `${due} · jetzt fällig` : `${due} · im Plan`
+  }
   if (status.need > 0) return `noch ${formatAmount(status.need)} diesen Monat`
   if (goal.kind === 'balance' && !status.done) return `${formatAmount(Math.max(0, available))} von ${formatAmount(goal.amount)}`
   if (goal.kind === 'by-date' && !status.done) return `${formatAmount(Math.max(0, available))} von ${formatAmount(goal.amount)} bis ${monthLabel(goal.month!)}`
@@ -40,7 +46,52 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   const [month, setMonthState] = useState(storedMonth)
   const [move, setMove] = useState<MoveRequest | null>(null)
   const [goalFor, setGoalFor] = useState<string | null>(null)
-  const [filled, setFilled] = useState<{ month: string; cents: number } | null>(null)
+  // Reordering with the mouse (PC): what is being dragged and where it would land.
+  const [drag, setDrag] = useState<{ kind: 'category' | 'group'; id: string } | null>(null)
+  const [dropAt, setDropAt] = useState<string | null>(null)
+  const dragProps = (kind: 'category' | 'group', id: string, name: string) => ({
+    draggable: true,
+    className: 'drag-handle',
+    title: `„${name}“ verschieben`,
+    // Mouse only; keyboard and screen readers reorder in the settings.
+    'aria-hidden': true,
+    onDragStart: (event: DragEvent) => {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('text/plain', id)
+      setDrag({ kind, id })
+    },
+    onDragEnd: () => {
+      setDrag(null)
+      setDropAt(null)
+    },
+  })
+  /** Drop target props: a category row (before it), or a group header (category: first in group; group: before it). */
+  const dropProps = (key: string, accepts: 'category' | 'group' | 'both', drop: () => Promise<void>) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!drag || (accepts !== 'both' && accepts !== drag.kind)) return
+      event.preventDefault()
+      if (dropAt !== key) setDropAt(key)
+    },
+    onDrop: (event: DragEvent) => {
+      if (!drag) return
+      event.preventDefault()
+      setDrag(null)
+      setDropAt(null)
+      void drop()
+    },
+  })
+  const [filled, setFilled] = useState<{ month: string; text: string; fill: boolean } | null>(null)
+  // Ticked categories (several at once: fill their goals or give each the same amount).
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (ids: string[], on: boolean) =>
+    setPicked((before) => {
+      const next = new Set(before)
+      for (const id of ids) {
+        if (on) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
   const summary = useMemo(() => computeMonth(data, month), [data, month])
   const goals = useMemo(() => {
     const result = new Map<string, GoalStatus>()
@@ -51,6 +102,7 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   }, [data, summary, month])
   const setMonth = (next: string) => {
     setMonthState(next)
+    setPicked(new Set())
     try {
       sessionStorage.setItem(MONTH_KEY, next)
     } catch {
@@ -64,11 +116,17 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   const fillable = Math.min(totalNeed, Math.max(0, ready))
   // The note belongs to the fill just done; once something is missing again it is old news.
   useEffect(() => {
-    if (fillable > 0) setFilled(null)
+    if (fillable > 0) setFilled((note) => (note?.fill ? null : note))
   }, [fillable])
+  const pickedList = data.categories.filter((c) => picked.has(c.id) && !c.hidden).map((c) => c.id)
+  const pickedFillable = Math.min(
+    pickedList.reduce((sum, id) => sum + (goals.get(id)?.need ?? 0), 0),
+    Math.max(0, ready),
+  )
   const goalCategory = goalFor ? data.categories.find((c) => c.id === goalFor) : undefined
   const fill = async () => {
-    setFilled({ month, cents: await fillGoals(month) })
+    const cents = await fillGoals(month)
+    setFilled({ month, fill: true, text: cents > 0 ? `${formatAmount(cents)} auf Ziele verteilt` : 'Nichts mehr zu verteilen' })
   }
 
   return (
@@ -101,9 +159,9 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
           Ziele auffüllen ({formatAmount(fillable)})
         </button>
       )}
-      {filled && filled.month === month && fillable === 0 && (
+      {filled && filled.month === month && (!filled.fill || fillable === 0) && (
         <p className="fill-done" role="status">
-          {filled.cents > 0 ? `${formatAmount(filled.cents)} auf Ziele verteilt` : 'Nichts mehr zu verteilen'}
+          {filled.text}
         </p>
       )}
 
@@ -120,13 +178,38 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
             <span role="columnheader">Verfügbar</span>
           </div>
           {data.groups.map((group) => {
-            const children = data.categories.filter((c) => c.groupId === group.id && !c.hidden)
+            const children = sortCategories(
+              data.categories.filter((c) => c.groupId === group.id && !c.hidden),
+              !!group.sortByDue,
+              month,
+            )
             if (children.length === 0) return null
             const total = children.reduce((sum, c) => sum + (summary.rows.get(c.id) ?? empty).available, 0)
             return (
-              <div key={group.id} role="rowgroup" className="budget-group">
-                <div className="budget-row group-row" role="row">
-                  <span role="rowheader">{group.name}</span>
+              <div key={group.id} role="rowgroup" className={`budget-group${drag?.kind === 'group' && dropAt === `g:${group.id}` ? ' drop-before' : ''}`}>
+                <div
+                  className={`budget-row group-row${drag?.kind === 'category' && dropAt === `g:${group.id}` ? ' drop-into' : ''}`}
+                  role="row"
+                  {...dropProps(`g:${group.id}`, 'both', () =>
+                    drag?.kind === 'group' ? placeGroup(drag.id, group.id) : placeCategory(drag!.id, group.id, children[0]?.id ?? null),
+                  )}
+                >
+                  <span role="rowheader" className="group-name">
+                    <span {...dragProps('group', group.id, group.name)}>
+                      <Icon name="grip" size={16} />
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="row-check"
+                      aria-label={`Alle in „${group.name}“ auswählen`}
+                      checked={children.every((c) => picked.has(c.id))}
+                      ref={(box) => {
+                        if (box) box.indeterminate = children.some((c) => picked.has(c.id)) && !children.every((c) => picked.has(c.id))
+                      }}
+                      onChange={(e) => toggle(children.map((c) => c.id), e.target.checked)}
+                    />
+                    {group.name}
+                  </span>
                   <span />
                   <span className="activity" />
                   <span className="group-total">{formatAmount(total)}</span>
@@ -135,8 +218,27 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
                   const row = summary.rows.get(category.id) ?? empty
                   const status = goals.get(category.id)
                   return (
-                    <div key={category.id} className="budget-row" role="row">
+                    <div
+                      key={category.id}
+                      className={`budget-row${drag?.kind === 'category' && dropAt === category.id ? ' drop-before' : ''}${drag?.id === category.id ? ' dragging' : ''}`}
+                      role="row"
+                      {...dropProps(category.id, 'category', () => placeCategory(drag!.id, group.id, category.id))}
+                    >
                       <span role="rowheader" className="category-cell">
+                        {group.sortByDue ? (
+                          <span className="drag-handle drag-off" aria-hidden="true" />
+                        ) : (
+                          <span {...dragProps('category', category.id, category.name)}>
+                            <Icon name="grip" size={16} />
+                          </span>
+                        )}
+                        <input
+                          type="checkbox"
+                          className="row-check"
+                          aria-label={`${category.name} auswählen`}
+                          checked={picked.has(category.id)}
+                          onChange={(e) => toggle([category.id], e.target.checked)}
+                        />
                         <button
                           className="category-name"
                           onClick={() => setGoalFor(category.id)}
@@ -166,7 +268,7 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
                           <span className="goal-bar" aria-hidden="true">
                             <span style={{ width: `${Math.round(status.progress * 100)}%` }} />
                           </span>
-                          <span className="goal-text" id={`goal-${category.id}`}>{goalText(category, status, row.available)}</span>
+                          <span className="goal-text" id={`goal-${category.id}`}>{goalText(category, status, row.available, month)}</span>
                         </span>
                       )}
                     </div>
@@ -176,6 +278,15 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
             )
           })}
         </div>
+      )}
+      {pickedList.length > 0 && (
+        <SelectionBar
+          month={month}
+          selected={pickedList}
+          fillable={pickedFillable}
+          onClear={() => setPicked(new Set())}
+          onDone={(text) => setFilled({ month, text, fill: false })}
+        />
       )}
       {goalCategory && <GoalDialog category={goalCategory} month={month} onClose={() => setGoalFor(null)} />}
       {move && <MoveMoneyDialog request={move} data={data} summary={summary} onClose={() => setMove(null)} />}

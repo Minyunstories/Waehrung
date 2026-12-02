@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Icon, type IconName } from '../ui/Icon'
 import { useSync, type SyncState } from './SyncProvider'
 import './sync.css'
 
@@ -11,14 +12,22 @@ export const SYNC_LABEL: Record<SyncState, string> = {
   error: 'Sync-Fehler',
 }
 
-/** A small dot with the sync state; leads to the settings. */
+const SYNC_ICON: Record<SyncState, IconName> = {
+  unconfigured: 'cloudDash',
+  idle: 'cloudCheck',
+  pending: 'cloudUp',
+  running: 'sync',
+  offline: 'cloudOff',
+  error: 'alert',
+}
+
+/** The sync state as a small icon (the words are its label and tooltip); leads to the settings. */
 export function SyncBadge() {
   const sync = useSync()
   if (!sync) return null
   return (
     <Link to="/einstellungen" className={`sync-status sync-${sync.state}`} aria-label={`Sync: ${SYNC_LABEL[sync.state]}`} title={SYNC_LABEL[sync.state]}>
-      <span className="sync-dot" aria-hidden="true" />
-      <span className="sync-label">{SYNC_LABEL[sync.state]}</span>
+      <Icon name={SYNC_ICON[sync.state]} size={22} />
     </Link>
   )
 }

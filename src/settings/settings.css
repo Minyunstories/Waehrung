@@ -147,3 +147,18 @@
 .positive-amount {
   color: var(--ok);
 }
+
+.due-toggle {
+  min-height: 32px;
+  padding: 0.15rem 0.6rem;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.due-toggle.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
 import type { Category, CategoryGroup } from '../model/types'
 import { putMany } from '../storage/db'
-import { addCategory, addGroup, deleteCategory, deleteGroup, moveInList, saveCategory, saveGroup } from '../storage/records'
+import { addCategory, addGroup, deleteGroup, moveInList, saveCategory, saveGroup } from '../storage/records'
 import { PromptDialog } from '../ui/Dialogs'
 import { Icon } from '../ui/Icon'
+import { DeleteCategoryDialog } from './DeleteCategoryDialog'
 
 type Prompt =
   | { kind: 'add-group' }
@@ -15,6 +16,7 @@ type Prompt =
 export function CategoriesSection({ data }: { data: BudgetSnapshot }) {
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Category | null>(null)
 
   const confirm = async (name: string) => {
     const current = prompt
@@ -24,13 +26,6 @@ export function CategoriesSection({ data }: { data: BudgetSnapshot }) {
     if (current.kind === 'add-category') await addCategory(current.groupId, name)
     if (current.kind === 'rename-group') await saveGroup({ ...current.group, name: name.trim() })
     if (current.kind === 'rename-category') await saveCategory({ ...current.category, name: name.trim() })
-  }
-
-  const remove = async (category: Category) => {
-    setNotice(null)
-    if (!(await deleteCategory(category.id))) {
-      setNotice(`„${category.name}“ wurde schon benutzt und kann nur ausgeblendet werden.`)
-    }
   }
 
   const removeGroup = async (group: CategoryGroup) => {
@@ -60,6 +55,14 @@ export function CategoriesSection({ data }: { data: BudgetSnapshot }) {
               <button className="ghost icon-button" aria-label={`Gruppe „${group.name}“ nach unten`} onClick={() => void moveInList(data.groups, group.id, 1, (g) => putMany({ groups: g }).then(() => {}))}>
                 <Icon name="down" size={18} />
               </button>
+              <button
+                className={`ghost due-toggle${group.sortByDue ? ' on' : ''}`}
+                aria-pressed={!!group.sortByDue}
+                title="Kategorien nach dem nächsten Fälligkeitsmonat ihres Ziels ordnen"
+                onClick={() => void saveGroup({ ...group, sortByDue: group.sortByDue ? undefined : true })}
+              >
+                Nach Fälligkeit
+              </button>
               {children.length === 0 && (
                 <button className="ghost icon-button danger" aria-label={`Gruppe „${group.name}“ löschen`} onClick={() => void removeGroup(group)}>
                   <Icon name="trash" size={18} />
@@ -85,7 +88,10 @@ export function CategoriesSection({ data }: { data: BudgetSnapshot }) {
                 >
                   <Icon name={category.hidden ? 'eyeOff' : 'eye'} size={18} />
                 </button>
-                <button className="ghost icon-button danger" aria-label={`„${category.name}“ löschen`} onClick={() => void remove(category)}>
+                <button className="ghost icon-button danger" aria-label={`„${category.name}“ löschen`} onClick={() => {
+                    setNotice(null)
+                    setDeleting(category)
+                  }}>
                   <Icon name="trash" size={18} />
                 </button>
               </div>
@@ -97,6 +103,7 @@ export function CategoriesSection({ data }: { data: BudgetSnapshot }) {
         )
       })}
       <button onClick={() => setPrompt({ kind: 'add-group' })}>Neue Gruppe</button>
+      {deleting && <DeleteCategoryDialog category={deleting} data={data} onClose={() => setDeleting(null)} />}
       {prompt && (
         <PromptDialog
           heading={

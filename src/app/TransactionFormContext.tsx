@@ -4,6 +4,8 @@ import type { Transaction } from '../model/types'
 export interface FormRequest {
   transaction?: Transaction
   accountId?: string
+  /** A new transaction that repeats: „Wiederholen“ starts at monthly. */
+  repeat?: boolean
 }
 
 export const TransactionFormContext = createContext<(request?: FormRequest) => void>(() => {})

@@ -106,7 +106,7 @@
   border: 0;
   font-size: 13px;
   font-weight: 600;
-  color: #cfe0da;
+  color: var(--chip-text);
   background: var(--surface-2);
 }
 
@@ -186,4 +186,37 @@
 
 .split-done {
   color: var(--ok);
+}
+
+.tx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.tx-filters input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.tx-filters select {
+  flex: 0 1 12rem;
+  width: auto;
+}
+
+.more-tx {
+  display: block;
+  margin: 0.75rem auto 0;
+}
+
+.transactions-page .settings-section {
+  margin-top: 2rem;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }

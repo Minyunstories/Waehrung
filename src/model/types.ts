@@ -15,17 +15,23 @@ export interface Account extends Base {
 export interface CategoryGroup extends Base {
   name: string
   order: number
+  /** Show the categories by when their goal is due next, not by order. */
+  sortByDue?: boolean
 }
 
 /**
  * A savings goal of a category. monthly: assign `amount` every month. by-date: have `amount`
- * available by the end of `month` (YYYY-MM). balance: have `amount` available, no date.
+ * available by the end of `month` (YYYY-MM). yearly: have `amount` available every year in
+ * `dueMonth` (1–12), starting again after it. balance: have `amount` available, no date.
  */
 export interface Goal {
-  kind: 'monthly' | 'by-date' | 'balance'
+  kind: 'monthly' | 'by-date' | 'yearly' | 'balance'
   /** Cents, more than 0. */
   amount: number
+  /** by-date: YYYY-MM */
   month?: string
+  /** yearly: the month of the year it is due, 1–12. */
+  dueMonth?: number
 }
 
 export interface Category extends Base {

@@ -1,6 +1,6 @@
 import { computeMonth } from '../model/budget'
-import { goalStatus } from '../model/goals'
-import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Goal, type Transaction } from '../model/types'
+import { goalStatus, sortCategories } from '../model/goals'
+import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Goal, type Split, type Transaction } from '../model/types'
 import { getRecord, listAll, listLive, putMany, putRecords } from './db'
 
 export const newId = (): string => crypto.randomUUID()
@@ -243,9 +243,9 @@ export async function setGoal(categoryId: string, goal: Goal | null): Promise<vo
 
 /**
  * Assigns to every visible category with a goal what it still needs in `month`, in the order of the
- * budget table, as long as „Zu verteilen“ lasts. Returns the cents assigned.
+ * budget table, as long as „Zu verteilen“ lasts; with `only`, just those categories. Returns the cents assigned.
  */
-export async function fillGoals(month: string): Promise<number> {
+export async function fillGoals(month: string, only?: ReadonlySet<string>): Promise<number> {
   const [groups, categories, assignments, transactions] = await Promise.all([
     listLive('groups'),
     listAll('categories'),
@@ -255,12 +255,12 @@ export async function fillGoals(month: string): Promise<number> {
   const summary = computeMonth({ categories, assignments, transactions }, month)
   let left = summary.readyToAssign
   let total = 0
-  // The same order as the budget table: by order, ties by name.
-  const byOrder = (a: { order: number; name: string }, b: { order: number; name: string }) => a.order - b.order || a.name.localeCompare(b.name, 'de')
-  const groupRank = new Map([...groups].sort(byOrder).map((g, i) => [g.id, i]))
-  const ordered = categories
-    .filter((c) => !c.deleted && !c.hidden && c.goal && groupRank.has(c.groupId))
-    .sort((a, b) => groupRank.get(a.groupId)! - groupRank.get(b.groupId)! || byOrder(a, b))
+  // The same order as the budget table (groups by order, inside a group by order or by due date).
+  const visible = categories.filter((c) => !c.deleted && !c.hidden)
+  const ordered = [...groups]
+    .sort(byOrderName)
+    .flatMap((g) => sortCategories(visible.filter((c) => c.groupId === g.id), !!g.sortByDue, month))
+    .filter((c) => c.goal && (!only || only.has(c.id)))
   for (const category of ordered) {
     if (left <= 0) break
     const row = summary.rows.get(category.id) ?? { assigned: 0, activity: 0, available: 0 }
@@ -273,14 +273,39 @@ export async function fillGoals(month: string): Promise<number> {
   return total
 }
 
-/** Only categories that were never used can be deleted; others can be hidden. */
-export async function deleteCategory(id: string): Promise<boolean> {
-  const used =
+/** Whether transactions or repeating transactions use the category (then deleting needs a new home for them). */
+export async function categoryHasBookings(id: string): Promise<boolean> {
+  return (
     (await listLive('transactions')).some((t) => partsOf(t).some((p) => p.categoryId === id)) ||
-    (await listLive('assignments')).some((a) => a.categoryId === id && a.amount !== 0) ||
     (await listLive('schedules')).some((s) => partsOf(s.template).some((p) => p.categoryId === id))
+  )
+}
+
+/**
+ * Deletes a category. Its money goes back to „Zu verteilen“, or with `target` to that category, together with
+ * all its transactions and repeating transactions. A category with bookings needs a target: returns false without one.
+ */
+export async function deleteCategory(id: string, target?: string): Promise<boolean> {
   const category = await getRecord('categories', id)
-  if (used || !category) return false
+  if (!category || category.deleted || target === id) return false
+  if (!target && (await categoryHasBookings(id))) return false
+  const swap = <T extends { categoryId: string | null; splits?: Split[] }>(x: T): T =>
+    x.categoryId === id
+      ? { ...x, categoryId: target! }
+      : x.categoryId === SPLIT && x.splits?.some((p) => p.categoryId === id)
+        ? { ...x, splits: x.splits.map((p) => (p.categoryId === id ? { ...p, categoryId: target! } : p)) }
+        : x
+  if (target) {
+    const transactions = (await listLive('transactions')).map((t) => [t, swap(t)] as const).filter(([a, b]) => a !== b).map(([, b]) => b)
+    const schedules = (await listLive('schedules')).map((s) => [s, { ...s, template: swap(s.template) }] as const).filter(([a, b]) => a.template !== b.template).map(([, b]) => b)
+    if (transactions.length) await putRecords('transactions', transactions)
+    if (schedules.length) await putRecords('schedules', schedules)
+  }
+  for (const a of await listLive('assignments')) {
+    if (a.categoryId !== id || a.amount === 0) continue
+    if (target) await assign(a.month, target, (await assigned(a.month, target)) + a.amount)
+    await assign(a.month, id, 0)
+  }
   await putRecords('categories', [{ ...category, deleted: true }])
   return true
 }
@@ -292,6 +317,36 @@ export async function deleteGroup(id: string): Promise<boolean> {
   if (!group) return false
   await putRecords('groups', [{ ...group, deleted: true }])
   return true
+}
+
+/** Adds the same amount to each category's assignment in `month` (quick „je 20 € dazu“). */
+export async function assignEach(month: string, categoryIds: readonly string[], amount: number): Promise<void> {
+  if (amount === 0) return
+  for (const id of categoryIds) await assign(month, id, (await assigned(month, id)) + amount)
+}
+
+const byOrderName = <T extends { order: number; name: string }>(a: T, b: T) => a.order - b.order || a.name.localeCompare(b.name, 'de')
+
+/** Puts a category into `groupId` right before `beforeId` (null: at the end) and renumbers that group. */
+export async function placeCategory(id: string, groupId: string, beforeId: string | null): Promise<void> {
+  const all = await listLive('categories')
+  const moving = all.find((c) => c.id === id)
+  if (!moving || id === beforeId) return
+  const siblings = all.filter((c) => c.groupId === groupId && c.id !== id).sort(byOrderName)
+  const at = beforeId ? siblings.findIndex((c) => c.id === beforeId) : -1
+  siblings.splice(at < 0 ? siblings.length : at, 0, { ...moving, groupId })
+  await putMany({ categories: siblings.map((c, order) => ({ ...c, order })) })
+}
+
+/** Puts a group right before `beforeId` (null: at the end) and renumbers the groups. */
+export async function placeGroup(id: string, beforeId: string | null): Promise<void> {
+  const all = await listLive('groups')
+  const moving = all.find((g) => g.id === id)
+  if (!moving || id === beforeId) return
+  const rest = all.filter((g) => g.id !== id).sort(byOrderName)
+  const at = beforeId ? rest.findIndex((g) => g.id === beforeId) : -1
+  rest.splice(at < 0 ? rest.length : at, 0, moving)
+  await putMany({ groups: rest.map((g, order) => ({ ...g, order })) })
 }
 
 /** Swaps a record's place with its neighbour (direction −1 = up, +1 = down). */

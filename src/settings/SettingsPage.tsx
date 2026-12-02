@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { downloadBackup } from '../sync/backup'
 import { CategoriesSection } from './CategoriesSection'
-import { SchedulesSection } from './SchedulesSection'
 import { SyncSection } from './SyncSection'
 import './settings.css'
 
@@ -25,7 +24,6 @@ export function SettingsPage({ data }: { data: BudgetSnapshot }) {
       </header>
       <SyncSection />
       <CategoriesSection data={data} />
-      <SchedulesSection data={data} />
       <section className="settings-section" aria-labelledby="backup-heading">
         <h2 id="backup-heading">Sicherung</h2>
         <p className="muted small">Alle Zahlen als ZIP-Datei zum Aufbewahren, in derselben Form wie im Repository. Ohne Zugangsschlüssel.</p>

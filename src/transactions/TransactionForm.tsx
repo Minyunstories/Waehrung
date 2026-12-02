@@ -27,6 +27,8 @@ interface Props {
   initial?: Transaction
   /** Preselected account for a new transaction. */
   accountId?: string
+  /** New transaction that repeats: „Wiederholen“ starts at monthly. */
+  repeat?: boolean
   onClose: () => void
   /** Shown as a page of its own (phone start page) instead of a dialog. */
   inline?: boolean
@@ -35,7 +37,7 @@ interface Props {
 }
 
 /** Adding or changing a transaction. Built for speed: amount first, the rest is mostly prefilled. */
-export function TransactionForm({ data, initial: given, accountId, onClose, inline, onSaved }: Props) {
+export function TransactionForm({ data, initial: given, accountId, repeat: repeating, onClose, inline, onSaved }: Props) {
   // A transfer is always edited from the side the money leaves, so its direction stays.
   const initial =
     given?.transferId && given.amount > 0 ? (data.transactions.find((t) => t.transferId === given.transferId && t.id !== given.id) ?? given) : given
@@ -57,7 +59,7 @@ export function TransactionForm({ data, initial: given, accountId, onClose, inli
   const [memo, setMemo] = useState(initial?.memo ?? '')
   const [cleared, setCleared] = useState(initial ? initial.cleared !== 'open' : false)
   const [error, setError] = useState<string | null>(null)
-  const [repeat, setRepeat] = useState<Rhythm | ''>('')
+  const [repeat, setRepeat] = useState<Rhythm | ''>(repeating && !given ? 'month' : '')
   /** On the entry page the rarely needed fields wait behind a button. */
   const [more, setMore] = useState(false)
   const [until, setUntil] = useState('')

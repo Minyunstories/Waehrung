@@ -3,7 +3,7 @@ import { clearAll, getRecord, listAll, listLive } from './db'
 import { mergeIncoming } from './db'
 import {
   accountBalances, confirmReconciled, repairTransfers, addCategory, addGroup, assign, createAccount, deleteCategory, deleteTransaction, moveMoney,
-  payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, type TransactionDraft,
+  payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, placeCategory, placeGroup, assignEach, type TransactionDraft,
 } from './records'
 import { READY, SPLIT } from '../model/types'
 
@@ -107,7 +107,7 @@ test('payee suggestions bring the category used last', async () => {
   expect(found.map((f) => f.payee)).toEqual(['Rewe', 'Drogerie'])
 })
 
-test('a category with transactions cannot be deleted, an empty one can', async () => {
+test('a category with transactions cannot be deleted without a new home, an empty one can', async () => {
   const group = await addGroup('Alltag')
   const used = await addCategory(group, 'Lebensmittel')
   const empty = await addCategory(group, 'Leer')
@@ -200,4 +200,67 @@ test('filling goals assigns what is missing, in table order, as far as „Zu ver
   expect((await getRecord('assignments', `2026-12:${phone}`))!.amount).toBe(2000)
   expect((await getRecord('assignments', `2026-12:${later}`))!.amount).toBe(3000)
   expect(await fillGoals('2026-12')).toBe(0)
+})
+
+test('deleting a category that only had money gives the money back to „Zu verteilen“', async () => {
+  const group = await addGroup('Alltag')
+  const fun = await addCategory(group, 'Ausgehen')
+  await assign('2026-11', fun, 3000)
+  await assign('2026-12', fun, 2000)
+  expect(await deleteCategory(fun)).toBe(true)
+  expect((await listLive('assignments')).filter((a) => a.amount !== 0)).toEqual([])
+  expect((await getRecord('categories', fun))!.deleted).toBe(true)
+})
+
+test('deleting into another category moves transactions, parts, repeating transactions and money', async () => {
+  const group = await addGroup('Alltag')
+  const old = await addCategory(group, 'Alt')
+  const keep = await addCategory(group, 'Neu')
+  const other = await addCategory(group, 'Anderes')
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const plain = await saveTransaction(draft(giro, -100, { categoryId: old }))
+  const split = await saveTransaction(draft(giro, -500, { categoryId: SPLIT, splits: [{ categoryId: old, amount: -200 }, { categoryId: other, amount: -300 }] }))
+  const { putRecords } = await import('./db')
+  await putRecords('schedules', [{ id: 's', updatedAt: '', start: '2099-01-01', every: 'month', template: { accountId: giro, amount: -1, payee: '', categoryId: old, memo: '' } }])
+  await assign('2026-12', old, 4000)
+  await assign('2026-12', keep, 1000)
+  expect(await deleteCategory(old, old)).toBe(false)
+  expect(await deleteCategory(old, keep)).toBe(true)
+  expect((await getRecord('transactions', plain))!.categoryId).toBe(keep)
+  expect((await getRecord('transactions', split))!.splits!.map((p) => p.categoryId)).toEqual([keep, other])
+  expect((await getRecord('schedules', 's'))!.template.categoryId).toBe(keep)
+  expect((await getRecord('assignments', `2026-12:${keep}`))!.amount).toBe(5000)
+  expect((await getRecord('assignments', `2026-12:${old}`))!.amount).toBe(0)
+})
+
+test('placing categories and groups by dragging', async () => {
+  const a = await addGroup('A')
+  const b = await addGroup('B')
+  const one = await addCategory(a, 'Eins')
+  const two = await addCategory(a, 'Zwei')
+  const three = await addCategory(b, 'Drei')
+  const names = async (group: string) => (await listLive('categories')).filter((c) => c.groupId === group).sort((x, y) => x.order - y.order).map((c) => c.name)
+  await placeCategory(two, a, one)
+  expect(await names(a)).toEqual(['Zwei', 'Eins'])
+  await placeCategory(two, b, null)
+  expect(await names(a)).toEqual(['Eins'])
+  expect(await names(b)).toEqual(['Drei', 'Zwei'])
+  await placeCategory(two, b, three)
+  expect(await names(b)).toEqual(['Zwei', 'Drei'])
+  await placeGroup(b, a)
+  expect((await listLive('groups')).sort((x, y) => x.order - y.order).map((g) => g.name)).toEqual(['B', 'A'])
+})
+
+test('filling only the chosen categories, and giving several the same amount', async () => {
+  await createAccount('Giro', 50000, '2026-12-01')
+  const group = await addGroup('Fixkosten')
+  const rent = await addCategory(group, 'Miete')
+  const phone = await addCategory(group, 'Handy')
+  await setGoal(rent, { kind: 'monthly', amount: 10000 })
+  await setGoal(phone, { kind: 'monthly', amount: 2000 })
+  expect(await fillGoals('2026-12', new Set([phone]))).toBe(2000)
+  expect(await getRecord('assignments', `2026-12:${rent}`)).toBeUndefined()
+  await assignEach('2026-12', [rent, phone], 1500)
+  expect((await getRecord('assignments', `2026-12:${rent}`))!.amount).toBe(1500)
+  expect((await getRecord('assignments', `2026-12:${phone}`))!.amount).toBe(3500)
 })

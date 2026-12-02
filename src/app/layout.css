@@ -9,9 +9,9 @@
   bottom: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--nav-bg);
-  border-top: 1px solid #1a2522;
+  border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -34,17 +34,20 @@
   display: none;
 }
 
-/* On the phone the sync dot sits in the top right corner. */
+/* On the phone the sync icon sits in the top right corner. */
 .nav .sync-status {
   position: fixed;
-  top: calc(0.6rem + env(safe-area-inset-top));
-  right: 0.6rem;
-  display: flex;
-  padding: 0.5rem;
-}
-
-.nav .sync-status .sync-label {
-  display: none;
+  top: calc(0.5rem + env(safe-area-inset-top));
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  /* Floats over the page while scrolling: a backing so it never mixes with what lies under it. */
+  background: rgba(12, 17, 24, 0.85);
+  backdrop-filter: blur(6px);
 }
 
 .main {
@@ -65,6 +68,11 @@
   display: grid;
   place-items: center;
   box-shadow: 0 8px 28px rgba(61, 220, 151, 0.25), 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* button.primary adds side padding; the plus must sit in the middle. */
+.fab.primary {
+  padding: 0;
 }
 
 .page-head {
@@ -141,17 +149,13 @@
     background: var(--accent-soft);
   }
 
+  /* Next to the name at the top of the bar. */
   .nav .sync-status {
-    position: static;
-    margin-top: 1rem;
-    padding: 0.5rem 0.75rem;
-    white-space: normal;
-    align-items: center;
-    min-width: 0;
-  }
-
-  .nav .sync-status .sync-label {
-    display: inline;
+    background: none;
+    backdrop-filter: none;
+    position: absolute;
+    top: 1.05rem;
+    right: 0.75rem;
   }
 
   .main {
@@ -164,7 +168,8 @@
     max-width: 860px;
   }
 
-  .fab {
+  .fab,
+.fab.primary {
     bottom: 2rem;
     right: 2rem;
   }
@@ -205,4 +210,8 @@
 /* A sub page (back arrow) keeps its title smaller, so its name fits beside the actions. */
 .page-head .back-link + h1 {
   font-size: 1.35rem;
+}
+
+.nav a.sync-status.active {
+  background: transparent;
 }

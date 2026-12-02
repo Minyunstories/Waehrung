@@ -7,7 +7,8 @@ import { nextDate } from '../schedules/schedules'
 import { RHYTHM_LABEL } from '../schedules/labels'
 import { ScheduleDialog } from './ScheduleDialog'
 
-export function SchedulesSection({ data }: { data: BudgetSnapshot }) {
+/** The repeating transactions (rent, subscriptions, salary), soonest first; `onAdd` shows a button for a new one. */
+export function SchedulesSection({ data, onAdd }: { data: BudgetSnapshot; onAdd?: () => void }) {
   const [editing, setEditing] = useState<Schedule | null>(null)
   const now = today()
   const rows = data.schedules
@@ -25,9 +26,16 @@ export function SchedulesSection({ data }: { data: BudgetSnapshot }) {
 
   return (
     <section className="settings-section" aria-labelledby="schedules-heading">
-      <h2 id="schedules-heading">Wiederholungen</h2>
+      <div className="section-head">
+        <h2 id="schedules-heading">Wiederkehrend</h2>
+        {onAdd && (
+          <button className="ghost add-link" onClick={onAdd}>
+            + Wiederkehrend
+          </button>
+        )}
+      </div>
       {rows.length === 0 ? (
-        <p className="muted small">Noch keine. Beim Anlegen einer Buchung kannst du „Wiederholen“ wählen, z. B. für Miete, Abos oder Gehalt.</p>
+        <p className="muted small">Noch keine. Lege hier Miete, Abos oder Gehalt an; die App trägt sie am Fälligkeitstag selbst ein.</p>
       ) : (
         <ul className="schedule-list">
           {rows.map(({ schedule, next }) => (

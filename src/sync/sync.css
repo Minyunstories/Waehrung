@@ -159,3 +159,37 @@
     display: none;
   }
 }
+
+/* The badge in the navigation: an icon, coloured by state. */
+.sync-status svg {
+  display: block;
+}
+
+.sync-status.sync-idle {
+  color: var(--accent);
+}
+
+.sync-status.sync-pending,
+.sync-status.sync-offline {
+  color: var(--warn);
+}
+
+.sync-status.sync-error {
+  color: var(--danger);
+}
+
+.sync-status.sync-running svg {
+  animation: sync-spin 1.2s linear infinite;
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-status.sync-running svg {
+    animation: none;
+  }
+}

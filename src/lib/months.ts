@@ -1,6 +1,6 @@
 /** Months are written "YYYY-MM", days "YYYY-MM-DD" (local calendar, no time zone). */
 
-const NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+export const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 
 export function addMonths(month: string, count: number): string {
   const [year, index] = month.split('-').map(Number)
@@ -14,7 +14,7 @@ export function monthOf(date: string): string {
 
 export function monthLabel(month: string): string {
   const [year, index] = month.split('-').map(Number)
-  return `${NAMES[index - 1]} ${year}`
+  return `${MONTH_NAMES[index - 1]} ${year}`
 }
 
 export function formatDate(date: string): string {

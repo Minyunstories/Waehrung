@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { goalStatus, isValidGoal } from './goals'
+import { goalStatus, isValidGoal, nextDue, sortCategories } from './goals'
+import type { Goal } from './types'
 
 // No spending this month: available = carried over + assigned.
 const row = (assigned: number, available: number) => ({ assigned, activity: 0, available })
@@ -49,4 +50,41 @@ test('isValidGoal', () => {
   expect(isValidGoal({ kind: 'monthly', amount: 1.5 })).toBe(false)
   expect(isValidGoal({ kind: 'weekly', amount: 100 })).toBe(false)
   expect(isValidGoal(null)).toBe(false)
+})
+
+describe('yearly goals', () => {
+  const goal = { kind: 'yearly', amount: 31000, dueMonth: 8 } as const
+  test('due this year or next, never in the past', () => {
+    expect(nextDue(goal, '2026-03')).toBe('2026-08')
+    expect(nextDue(goal, '2026-08')).toBe('2026-08')
+    expect(nextDue(goal, '2026-09')).toBe('2027-08')
+  })
+
+  test('spread over the months up to the due month, then over the next year', () => {
+    // March to August: 6 months.
+    expect(goalStatus(goal, row(0, 0), '2026-03').need).toBe(5167)
+    // After August the next year begins: 12 months (September to August).
+    expect(goalStatus(goal, row(0, 0), '2026-09').need).toBe(2584)
+    // In August, with the money there and spent, nothing more is asked.
+    expect(goalStatus(goal, { assigned: 0, activity: -31000, available: 0 }, '2026-08').need).toBe(0)
+  })
+
+  test('isValidGoal checks the month of the year', () => {
+    expect(isValidGoal(goal)).toBe(true)
+    expect(isValidGoal({ kind: 'yearly', amount: 100 })).toBe(false)
+    expect(isValidGoal({ kind: 'yearly', amount: 100, dueMonth: 13 })).toBe(false)
+  })
+})
+
+test('sortCategories: by due date when asked, the rest after, by order', () => {
+  const c = (name: string, order: number, goal?: Goal) => ({ id: name, updatedAt: '', groupId: 'g', name, order, goal })
+  const list = [
+    c('Rückmeldung', 0, { kind: 'yearly', amount: 1, dueMonth: 8 }),
+    c('Nikolaus', 1, { kind: 'yearly', amount: 1, dueMonth: 12 }),
+    c('Parship', 2),
+    c('Reifen', 3, { kind: 'yearly', amount: 1, dueMonth: 1 }),
+    c('Alt', 4, { kind: 'by-date', amount: 1, month: '2026-01' }),
+  ]
+  expect(sortCategories(list, true, '2026-12').map((x) => x.name)).toEqual(['Nikolaus', 'Reifen', 'Rückmeldung', 'Parship', 'Alt'])
+  expect(sortCategories(list, false, '2026-12').map((x) => x.name)).toEqual(['Rückmeldung', 'Nikolaus', 'Parship', 'Reifen', 'Alt'])
 })

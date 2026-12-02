@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { TransactionsPage } from './transactions/TransactionsPage'
 import { AccountPage } from './accounts/AccountPage'
 import { AccountsPage } from './accounts/AccountsPage'
 import { Layout } from './app/Layout'
@@ -37,6 +38,7 @@ export function AppRoutes() {
         <Route path="/budget" element={<BudgetPage data={data} />} />
         <Route path="/konten" element={<AccountsPage data={data} />} />
         <Route path="/konten/:id" element={<AccountPage data={data} />} />
+        <Route path="/buchungen" element={<TransactionsPage data={data} />} />
         <Route path="/einstellungen" element={<SettingsPage data={data} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
