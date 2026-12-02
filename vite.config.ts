@@ -11,7 +11,7 @@ export default defineConfig({
       // A new version waits until it is accepted (see UpdateNotice).
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
+      includeAssets: ['apple-touch-icon.png', 'favicon.png'],
       manifest: {
         name: 'Budget',
         short_name: 'Budget',
