@@ -12,13 +12,18 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
   const open = useCallback((request: FormRequest = {}) => setForm(request), [])
   const inAccount = useMatch('/konten/:id')?.params.id
   const inSettings = useMatch('/einstellungen')
+  const onEntry = useMatch('/')
 
   return (
     <TransactionFormContext.Provider value={open}>
       <div className="layout">
         <nav className="nav" aria-label="Bereiche">
           <span className="brand">Budget</span>
-          <NavLink to="/" end>
+          <NavLink to="/" end className="nav-entry">
+            <Icon name="plus" />
+            <span>Eintragen</span>
+          </NavLink>
+          <NavLink to="/budget">
             <Icon name="budget" />
             <span>Budget</span>
           </NavLink>
@@ -33,7 +38,7 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
           <SyncBadge />
         </nav>
         <main className="main">{children}</main>
-        {data.accounts.length > 0 && !inSettings && (
+        {data.accounts.length > 0 && !inSettings && !onEntry && (
           <button className="fab primary" aria-label="Neue Buchung" onClick={() => open({ accountId: inAccount })}>
             <Icon name="plus" size={26} />
           </button>

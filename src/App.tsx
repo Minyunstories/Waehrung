@@ -7,6 +7,8 @@ import { Onboarding } from './app/Onboarding'
 import { useBudget } from './app/useBudget'
 import { BudgetPage } from './budget/BudgetPage'
 import { SettingsPage } from './settings/SettingsPage'
+import { QuickEntryPage } from './transactions/QuickEntryPage'
+import { useIsPhone } from './app/useIsPhone'
 import { useSync } from './sync/SyncProvider'
 import { today } from './lib/months'
 import { generateDue } from './schedules/schedules'
@@ -17,6 +19,7 @@ export function AppRoutes() {
   const sync = useSync()
   useDueSchedules()
   const blocked = useBlocked()
+  const phone = useIsPhone()
   if (!data.loaded) {
     return blocked ? (
       <p className="blocked-notice" role="alert">
@@ -30,7 +33,8 @@ export function AppRoutes() {
   return (
     <Layout data={data}>
       <Routes>
-        <Route path="/" element={<BudgetPage data={data} />} />
+        <Route path="/" element={phone ? <QuickEntryPage data={data} /> : <Navigate to="/budget" replace />} />
+        <Route path="/budget" element={<BudgetPage data={data} />} />
         <Route path="/konten" element={<AccountsPage data={data} />} />
         <Route path="/konten/:id" element={<AccountPage data={data} />} />
         <Route path="/einstellungen" element={<SettingsPage data={data} />} />

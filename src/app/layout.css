@@ -9,7 +9,7 @@
   bottom: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
@@ -111,6 +111,10 @@
     border-right: 1px solid var(--border);
   }
 
+  .nav .nav-entry {
+    display: none;
+  }
+
   .nav .brand {
     display: block;
     font-weight: 700;
@@ -159,4 +163,22 @@
   .page-head {
     margin-right: 0;
   }
+}
+
+.entry-form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.entry-saved {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(143, 191, 138, 0.15);
+  color: var(--ok);
+  font-size: 14px;
+}
+
+.more-button {
+  justify-self: start;
 }

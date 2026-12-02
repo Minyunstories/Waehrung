@@ -236,3 +236,27 @@ test('a monthly rent: entered right away, listed in the settings, and can be end
   await waitFor(async () => expect(await listLive('schedules')).toEqual([]))
   expect(await listLive('transactions')).toHaveLength(2)
 })
+
+test('on the phone the app opens with the entry form and shows no budget numbers', async () => {
+  const user = userEvent.setup()
+  const { food } = await setUp()
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never
+  try {
+    renderApp()
+    const form = await screen.findByRole('form', { name: 'Eintragen' })
+    expect(screen.queryByText('Zu verteilen')).not.toBeInTheDocument()
+    expect(screen.queryByText(/1\.000,00/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Neue Buchung' })).not.toBeInTheDocument()
+    expect(within(form).getByLabelText('Betrag')).toHaveFocus()
+    await user.keyboard('3,80')
+    await user.type(within(form).getByLabelText('Empfänger'), 'Bäcker')
+    await user.selectOptions(within(form).getByLabelText('Kategorie'), food)
+    await user.click(within(form).getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Gespeichert: −3,80 € · Bäcker')
+    expect(screen.getByLabelText('Betrag')).toHaveValue('')
+    expect((await listLive('transactions')).find((t) => t.payee === 'Bäcker')?.amount).toBe(-380)
+  } finally {
+    window.matchMedia = original
+  }
+})

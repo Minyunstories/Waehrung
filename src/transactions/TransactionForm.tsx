@@ -28,10 +28,14 @@ interface Props {
   /** Preselected account for a new transaction. */
   accountId?: string
   onClose: () => void
+  /** Shown as a page of its own (phone start page) instead of a dialog. */
+  inline?: boolean
+  /** Called after saving, with a short description of what was saved. */
+  onSaved?: (summary: string) => void
 }
 
 /** Adding or changing a transaction. Built for speed: amount first, the rest is mostly prefilled. */
-export function TransactionForm({ data, initial: given, accountId, onClose }: Props) {
+export function TransactionForm({ data, initial: given, accountId, onClose, inline, onSaved }: Props) {
   // A transfer is always edited from the side the money leaves, so its direction stays.
   const initial =
     given?.transferId && given.amount > 0 ? (data.transactions.find((t) => t.transferId === given.transferId && t.id !== given.id) ?? given) : given
@@ -54,6 +58,8 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
   const [cleared, setCleared] = useState(initial ? initial.cleared !== 'open' : false)
   const [error, setError] = useState<string | null>(null)
   const [repeat, setRepeat] = useState<Rhythm | ''>('')
+  /** On the entry page the rarely needed fields wait behind a button. */
+  const [more, setMore] = useState(false)
   const [until, setUntil] = useState('')
   const [suggestions, setSuggestions] = useState<PayeeSuggestion[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -66,6 +72,7 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
   }, [])
 
   useEffect(() => {
+    if (inline) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
@@ -73,7 +80,7 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [onClose, inline])
 
   useEffect(() => {
     if (kind === 'transfer') return setSuggestions([])
@@ -149,25 +156,30 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
     } catch {
       // Only a convenience.
     }
+    const who = kind === 'transfer' ? `Umbuchung nach ${accounts.find((a) => a.id === target)?.name ?? ''}`.trim() : payee.trim()
+    onSaved?.(`${formatAmount(signed)}${who ? ` · ${who}` : ''}${repeat ? ` · ${RHYTHM_LABEL[repeat]}` : ''}`)
     onClose()
   }
 
   const heading = initial ? 'Buchung bearbeiten' : 'Neue Buchung'
 
-  return (
-    <div
-      className="dialog-backdrop sheet-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <form className="dialog sheet tx-form" role="dialog" aria-modal="true" aria-label={heading} onSubmit={(e) => void submit(e)} noValidate>
-        <div className="sheet-head">
-          <h2>{heading}</h2>
-          <button type="button" className="ghost" onClick={onClose}>
-            Abbrechen
-          </button>
-        </div>
+  const form = (
+      <form
+        className={inline ? 'entry-form tx-form' : 'dialog sheet tx-form'}
+        role={inline ? 'form' : 'dialog'}
+        aria-modal={inline ? undefined : true}
+        aria-label={inline ? 'Eintragen' : heading}
+        onSubmit={(e) => void submit(e)}
+        noValidate
+      >
+        {!inline && (
+          <div className="sheet-head">
+            <h2>{heading}</h2>
+            <button type="button" className="ghost" onClick={onClose}>
+              Abbrechen
+            </button>
+          </div>
+        )}
 
         <div className="segmented" role="radiogroup" aria-label="Art">
           {(
@@ -301,6 +313,12 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
           </>
         )}
 
+        {inline && !more ? (
+          <button type="button" className="ghost link-button more-button" onClick={() => setMore(true)}>
+            Datum, Wiederholen, Notiz …
+          </button>
+        ) : (
+          <>
         <div className="field-row">
           <label className="field" htmlFor={ids.date}>
             <span>Datum</span>
@@ -340,6 +358,8 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
           <span>Notiz</span>
           <input id={ids.memo} type="text" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="optional" />
         </label>
+          </>
+        )}
 
         {initial?.cleared === 'reconciled' && <p className="muted small">Diese Buchung ist schon abgeglichen. Änderungen verschieben den abgeglichenen Saldo.</p>}
         {error && (
@@ -370,6 +390,16 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
           </button>
         </div>
       </form>
+  )
+  if (inline) return form
+  return (
+    <div
+      className="dialog-backdrop sheet-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      {form}
     </div>
   )
 }
