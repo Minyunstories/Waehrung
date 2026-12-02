@@ -1,6 +1,6 @@
-import { computeMonth } from '../model/budget'
+import { computeMonth, type CategoryMonth } from '../model/budget'
 import { categoryStatus, sortCategories } from '../model/goals'
-import { dueInMonth } from '../schedules/dates'
+import { dueInMonth, nextBills } from '../schedules/dates'
 import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Goal, type Split, type Transaction } from '../model/types'
 import { getRecord, listAll, listLive, putMany, putRecords } from './db'
 
@@ -247,6 +247,25 @@ export async function setGoal(categoryId: string, goal: Goal | null): Promise<vo
  * budget table, as long as „Zu verteilen“ lasts; with `only`, just those categories. Returns the cents assigned.
  */
 export async function fillGoals(month: string, only?: ReadonlySet<string>): Promise<number> {
+  return assignInTableOrder(month, (category, row, bills) => {
+    if (only && !only.has(category.id)) return 0
+    return categoryStatus(category.goal, bills.get(category.id), row, month)?.need ?? 0
+  })
+}
+
+/** Covers every visible category in the minus in `month` from „Zu verteilen“, as far as it lasts. Returns the cents assigned. */
+export async function coverOverspent(month: string): Promise<number> {
+  return assignInTableOrder(month, (_category, row) => Math.max(0, -row.available))
+}
+
+/**
+ * Walks the visible categories in the order of the budget table (groups by order, inside a group by
+ * order or by due date) and assigns to each what `want` asks for on top, while „Zu verteilen“ lasts.
+ */
+async function assignInTableOrder(
+  month: string,
+  want: (category: Category, row: CategoryMonth, bills: ReturnType<typeof dueInMonth>) => number,
+): Promise<number> {
   const [groups, categories, assignments, transactions, schedules] = await Promise.all([
     listLive('groups'),
     listAll('categories'),
@@ -258,16 +277,13 @@ export async function fillGoals(month: string, only?: ReadonlySet<string>): Prom
   const bills = dueInMonth(schedules, month)
   let left = summary.readyToAssign
   let total = 0
-  // The same order as the budget table (groups by order, inside a group by order or by due date).
   const visible = categories.filter((c) => !c.deleted && !c.hidden)
-  const ordered = [...groups]
-    .sort(byOrderName)
-    .flatMap((g) => sortCategories(visible.filter((c) => c.groupId === g.id), !!g.sortByDue, month))
-    .filter((c) => !only || only.has(c.id))
+  const upcoming = nextBills(schedules, month)
+  const ordered = [...groups].sort(byOrderName).flatMap((g) => sortCategories(visible.filter((c) => c.groupId === g.id), !!g.sortByDue, month, upcoming))
   for (const category of ordered) {
     if (left <= 0) break
     const row = summary.rows.get(category.id) ?? { assigned: 0, activity: 0, available: 0 }
-    const give = Math.min(categoryStatus(category.goal, bills.get(category.id), row, month)?.need ?? 0, left)
+    const give = Math.min(want(category, row, bills), left)
     if (give <= 0) continue
     await assign(month, category.id, row.assigned + give)
     left -= give

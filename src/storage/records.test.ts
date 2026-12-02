@@ -3,7 +3,7 @@ import { clearAll, getRecord, listAll, listLive } from './db'
 import { mergeIncoming } from './db'
 import {
   accountBalances, confirmReconciled, repairTransfers, addCategory, addGroup, assign, createAccount, deleteCategory, deleteTransaction, moveMoney,
-  payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, placeCategory, placeGroup, assignEach, type TransactionDraft,
+  payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, placeCategory, placeGroup, assignEach, coverOverspent, type TransactionDraft,
 } from './records'
 import { READY, SPLIT } from '../model/types'
 import { createSchedule } from '../schedules/schedules'
@@ -211,6 +211,20 @@ test('filling also covers repeating expenses due in the month', async () => {
   expect(await fillGoals('2026-12')).toBe(0)
   expect(await fillGoals('2027-01')).toBe(1300)
   expect(await fillGoals('2027-01')).toBe(0)
+})
+
+test('covering the minus takes from „Zu verteilen“, as far as it lasts', async () => {
+  const giro = await createAccount('Giro', 3000, '2026-12-01')
+  const group = await addGroup('Alltag')
+  const food = await addCategory(group, 'Essen')
+  const fun = await addCategory(group, 'Spaß')
+  await saveTransaction(draft(giro, -2000, { categoryId: food }))
+  await saveTransaction(draft(giro, -2500, { categoryId: fun }))
+  // 30 € to give: Essen gets its 20 €, Spaß the last 10 €.
+  expect(await coverOverspent('2026-12')).toBe(3000)
+  expect((await getRecord('assignments', `2026-12:${food}`))!.amount).toBe(2000)
+  expect((await getRecord('assignments', `2026-12:${fun}`))!.amount).toBe(1000)
+  expect(await coverOverspent('2026-12')).toBe(0)
 })
 
 test('deleting a category that only had money gives the money back to „Zu verteilen“', async () => {

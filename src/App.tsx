@@ -8,6 +8,7 @@ import { Onboarding } from './app/Onboarding'
 import { useBudget } from './app/useBudget'
 import { BudgetPage } from './budget/BudgetPage'
 import { SettingsPage } from './settings/SettingsPage'
+import { ReportPage } from './reports/ReportPage'
 import { QuickEntryPage } from './transactions/QuickEntryPage'
 import { useIsPhone } from './app/useIsPhone'
 import { useSync } from './sync/SyncProvider'
@@ -39,6 +40,7 @@ export function AppRoutes() {
         <Route path="/konten" element={<AccountsPage data={data} />} />
         <Route path="/konten/:id" element={<AccountPage data={data} />} />
         <Route path="/buchungen" element={<TransactionsPage data={data} />} />
+        <Route path="/bericht" element={<ReportPage data={data} />} />
         <Route path="/einstellungen" element={<SettingsPage data={data} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

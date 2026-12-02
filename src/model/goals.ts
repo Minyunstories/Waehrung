@@ -38,14 +38,18 @@ export function nextDue(goal: Goal, month: string): string | null {
 
 /**
  * The categories of one group in table order. With `byDue`, what is due next comes first (seen from
- * `month`; past dates and goals without a date after them), ties and the rest by order and name.
+ * `month`): a dated goal counts at the end of its month, a repeating expense on its next date
+ * (`nextBills`: category id → YYYY-MM-DD). Past dates and the undated come after, ties and the rest
+ * by order and name.
  */
-export function sortCategories(categories: Category[], byDue: boolean, month: string): Category[] {
+export function sortCategories(categories: Category[], byDue: boolean, month: string, nextBills?: ReadonlyMap<string, string>): Category[] {
   const byOrder = (a: Category, b: Category) => a.order - b.order || a.name.localeCompare(b.name, 'de')
   if (!byDue) return [...categories].sort(byOrder)
   const key = (c: Category) => {
     const due = c.goal ? nextDue(c.goal, month) : null
-    return due && due >= month ? due : '9999-99'
+    const fromGoal = due && due >= month ? `${due}-31` : '9999-99-99'
+    const bill = nextBills?.get(c.id)
+    return bill && bill < fromGoal ? bill : fromGoal
   }
   return [...categories].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : byOrder(a, b)))
 }

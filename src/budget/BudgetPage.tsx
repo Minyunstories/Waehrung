@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
+import { Link } from 'react-router-dom'
 import type { BudgetSnapshot } from '../app/useBudget'
+import '../reports/report.css'
 import { formatAmount } from '../lib/money'
 import { addMonths, MONTH_NAMES, monthLabel, thisMonth } from '../lib/months'
 import { computeMonth } from '../model/budget'
 import { categoryStatus, nextDue, sortCategories, type GoalStatus } from '../model/goals'
-import { dueInMonth } from '../schedules/dates'
+import { dueInMonth, nextBills } from '../schedules/dates'
 import { READY, type Category } from '../model/types'
-import { fillGoals, placeCategory, placeGroup } from '../storage/records'
+import { coverOverspent, fillGoals, placeCategory, placeGroup } from '../storage/records'
 import { Icon } from '../ui/Icon'
 import { AssignInput } from './AssignInput'
 import { SelectionBar } from './SelectionBar'
@@ -109,6 +111,7 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
     }
     return result
   }, [data, summary, month])
+  const upcoming = useMemo(() => nextBills(data.schedules, month), [data.schedules, month])
   const setMonth = (next: string) => {
     setMonthState(next)
     setPicked(new Set())
@@ -132,6 +135,13 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
     pickedList.reduce((sum, id) => sum + (goals.get(id)?.need ?? 0), 0),
     Math.max(0, ready),
   )
+  // Categories in the minus this month (visible, in a group): they get a note above the table.
+  const overspent = data.categories.filter((c) => !c.hidden && groupIds.has(c.groupId) && (summary.rows.get(c.id)?.available ?? 0) < 0)
+  const overspentTotal = overspent.reduce((sum, c) => sum + summary.rows.get(c.id)!.available, 0)
+  const cover = async () => {
+    const cents = await coverOverspent(month)
+    setFilled({ month, fill: false, text: cents > 0 ? `${formatAmount(cents)} aus „Zu verteilen“ ausgeglichen` : 'Nichts mehr zu verteilen' })
+  }
   const goalCategory = goalFor ? data.categories.find((c) => c.id === goalFor) : undefined
   const fill = async () => {
     const cents = await fillGoals(month)
@@ -163,6 +173,19 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
         <span className="ready-label">{ready < 0 ? 'Zu viel verteilt' : ready === 0 ? 'Alles verteilt' : 'Zu verteilen'}</span>
       </button>
 
+      {overspent.length > 0 && (
+        <div className="overspent">
+          <p>
+            <strong>{overspent.length === 1 ? `„${overspent[0].name}“ ist im Minus` : `${overspent.length} Kategorien im Minus`}</strong> ({formatAmount(overspentTotal)}).{' '}
+            <span className="muted">Tippe auf den roten Betrag, um Geld aus einer anderen Kategorie zu holen.</span>
+          </p>
+          {ready > 0 && (
+            <button type="button" className="ghost" onClick={() => void cover()}>
+              Aus „Zu verteilen“ decken ({formatAmount(Math.min(ready, -overspentTotal))})
+            </button>
+          )}
+        </div>
+      )}
       {fillable > 0 && (
         <button className="fill-goals" onClick={() => void fill()}>
           Ziele auffüllen ({formatAmount(fillable)})
@@ -191,6 +214,7 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
               data.categories.filter((c) => c.groupId === group.id && !c.hidden),
               !!group.sortByDue,
               month,
+              upcoming,
             )
             if (children.length === 0) return null
             const total = children.reduce((sum, c) => sum + (summary.rows.get(c.id) ?? empty).available, 0)
@@ -287,6 +311,11 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
             )
           })}
         </div>
+      )}
+      {data.transactions.length > 0 && (
+        <Link className="report-link" to="/bericht">
+          Ausgaben im Überblick
+        </Link>
       )}
       {pickedList.length > 0 && (
         <SelectionBar

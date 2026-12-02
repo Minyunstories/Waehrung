@@ -60,6 +60,48 @@ test('quick add: amount, earlier payee brings its category, saved as expense', a
   expect(saved).toMatchObject({ payee: 'Rewe', categoryId: food, accountId: giro, date: today(), cleared: 'open' })
 })
 
+test('a payee typed out in full brings its category without a tap', async () => {
+  const user = userEvent.setup()
+  const { food, giro } = await setUp()
+  await saveTransaction({ accountId: giro, date: '2026-01-05', amount: -500, payee: 'Rewe', categoryId: food, memo: '', cleared: 'open' })
+  renderApp()
+  await user.click(await screen.findByRole('button', { name: 'Neue Buchung' }))
+  const dialog = screen.getByRole('dialog', { name: 'Neue Buchung' })
+  await user.keyboard('3')
+  await user.type(within(dialog).getByLabelText('Empfänger'), 'rewe')
+  await waitFor(() => expect(within(dialog).getByLabelText('Kategorie')).toHaveValue(food))
+})
+
+test('a category in the minus is pointed out and can be covered from „Zu verteilen“', async () => {
+  const user = userEvent.setup()
+  const { food, giro } = await setUp()
+  await saveTransaction({ accountId: giro, date: today(), amount: -1500, payee: 'Rewe', categoryId: food, memo: '', cleared: 'open' })
+  renderApp('/budget')
+  expect(await screen.findByText('„Lebensmittel“ ist im Minus')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Aus „Zu verteilen“ decken (15,00 €)' }))
+  expect(await screen.findByText('15,00 € aus „Zu verteilen“ ausgeglichen')).toBeInTheDocument()
+  expect(screen.queryByText('„Lebensmittel“ ist im Minus')).not.toBeInTheDocument()
+})
+
+test('the report shows spending per month and per category, and one month on a tap', async () => {
+  const user = userEvent.setup()
+  const { food, fun, giro } = await setUp()
+  await saveTransaction({ accountId: giro, date: today(), amount: -1500, payee: 'Rewe', categoryId: food, memo: '', cleared: 'open' })
+  await saveTransaction({ accountId: giro, date: today(), amount: -4500, payee: 'Kino', categoryId: fun, memo: '', cleared: 'open' })
+  renderApp('/budget')
+  await user.click(await screen.findByRole('link', { name: 'Ausgaben im Überblick' }))
+  expect(await screen.findByRole('heading', { name: 'Ausgaben' })).toBeInTheDocument()
+  const rows = screen.getAllByRole('row').slice(1)
+  expect(rows.map((r) => r.textContent)).toEqual(['Ausgehen45,00 €75 %', 'Lebensmittel15,00 €25 %'])
+  await user.click(screen.getByRole('radio', { name: '3 Monate' }))
+  // Everything was booked this month: the average counts that month only.
+  expect(screen.getByText('im Schnitt pro Monat · zusammen 60,00 €').previousSibling).toHaveTextContent('60,00 €')
+  const now = screen.getAllByRole('button', { pressed: false }).at(-1)!
+  await user.click(now)
+  expect(now).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Alle 3 Monate' })).toBeInTheDocument()
+})
+
 test('a wrong amount is not saved', async () => {
   const user = userEvent.setup()
   await setUp()

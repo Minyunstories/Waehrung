@@ -87,8 +87,12 @@ export function TransactionForm({ data, initial: given, accountId, repeat: repea
   useEffect(() => {
     if (kind === 'transfer') return setSuggestions([])
     let alive = true
-    void payeeSuggestions(payee).then((found) => {
-      if (alive) setSuggestions(found.filter((s) => s.payee !== payee))
+    void payeeSuggestions(payee, 50).then((found) => {
+      if (!alive) return
+      setSuggestions(found.filter((s) => s.payee !== payee).slice(0, 6))
+      // A payee typed out in full gets the category it had last time, as long as none was picked by hand.
+      const known = found.find((s) => s.payee.toLocaleLowerCase('de') === payee.trim().toLocaleLowerCase('de'))
+      if (known && kind === 'expense' && !categoryTouched.current && known.categoryId && known.categoryId !== READY) setCategoryId(known.categoryId)
     })
     return () => {
       alive = false

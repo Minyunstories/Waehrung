@@ -89,6 +89,13 @@ test('sortCategories: by due date when asked, the rest after, by order', () => {
   expect(sortCategories(list, false, '2026-12').map((x) => x.name)).toEqual(['Rückmeldung', 'Nikolaus', 'Parship', 'Reifen', 'Alt'])
 })
 
+test('sortCategories: a repeating expense counts on its next date', () => {
+  const c = (name: string, order: number, goal?: Goal) => ({ id: name, updatedAt: '', groupId: 'g', name, order, goal })
+  const list = [c('Versicherung', 0, { kind: 'yearly', amount: 1, dueMonth: 1 }), c('Sport', 1), c('Netflix', 2), c('Sonstiges', 3)]
+  const bills = new Map([['Sport', '2027-01-04'], ['Netflix', '2026-12-20']])
+  expect(sortCategories(list, true, '2026-12', bills).map((x) => x.name)).toEqual(['Netflix', 'Sport', 'Versicherung', 'Sonstiges'])
+})
+
 describe('categoryStatus', () => {
   const bill = { amount: 1300, first: '2027-01-04', times: 1 }
   test('a repeating expense due this month asks for what is not covered yet', () => {

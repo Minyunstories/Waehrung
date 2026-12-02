@@ -65,3 +65,20 @@ export function dueInMonth(schedules: Schedule[], month: string): Map<string, Bi
   }
   return result
 }
+
+/** The next date of a repeating expense from the start of `month` on, per category (the earliest one). */
+export function nextBills(schedules: Schedule[], month: string): Map<string, string> {
+  const result = new Map<string, string>()
+  for (const schedule of schedules) {
+    if (schedule.deleted) continue
+    const parts = partsOf(schedule.template).filter((part) => part.amount < 0 && part.categoryId !== READY)
+    if (parts.length === 0) continue
+    const date = nextDate(schedule, `${month}-01`)
+    if (!date) continue
+    for (const part of parts) {
+      const known = result.get(part.categoryId)
+      if (!known || date < known) result.set(part.categoryId, date)
+    }
+  }
+  return result
+}

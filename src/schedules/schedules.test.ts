@@ -3,7 +3,7 @@ import { clearAll, getRecord, listAll, listLive, mergeIncoming, putRecords } fro
 import { createAccount, deleteTransaction } from '../storage/records'
 import { createSchedule, generateDue, nextDate, occurrences, saveSchedule } from './schedules'
 import { READY, type Schedule } from '../model/types'
-import { dueInMonth } from './dates'
+import { dueInMonth, nextBills } from './dates'
 
 beforeEach(async () => {
   await clearAll()
@@ -93,4 +93,11 @@ test('repeating expenses due in a month, per category', () => {
   // Ended schedules and dates before the start do not count.
   expect(dueInMonth([{ ...sport, until: '2026-12-31' }], '2027-01').size).toBe(0)
   expect(dueInMonth([sport], '2026-11').size).toBe(0)
+})
+
+test('next date of repeating expenses per category', () => {
+  const sport = { ...schedule('2026-10-04', 'month'), template: { ...schedule('', 'month').template, amount: -1300, categoryId: 'sport' } }
+  const salary = { ...schedule('2026-12-01', 'month'), id: 'p', template: { ...schedule('', 'month').template, amount: 250000, categoryId: READY } }
+  const bills = nextBills([sport, salary, { ...sport, id: 'x', until: '2026-11-30' }], '2026-12')
+  expect([...bills]).toEqual([['sport', '2026-12-04']])
 })

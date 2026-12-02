@@ -325,6 +325,34 @@
   border-color: var(--accent);
 }
 
+.overspent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: -0.25rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--danger);
+  border-radius: 16px;
+  background: var(--danger-soft);
+  font-size: 14px;
+}
+
+.overspent p {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.overspent strong {
+  color: var(--danger);
+}
+
+.overspent button {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
 .fill-done {
   margin: -0.25rem 0 1rem;
   font-size: 14px;
