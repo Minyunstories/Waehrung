@@ -3,7 +3,7 @@ import { clearAll, getRecord, listAll, listLive } from './db'
 import { mergeIncoming } from './db'
 import {
   accountBalances, confirmReconciled, repairTransfers, addCategory, addGroup, assign, createAccount, deleteCategory, deleteTransaction, moveMoney,
-  payeeSuggestions, reconcile, saveTransaction, seedStarter, type TransactionDraft,
+  payeeSuggestions, reconcile, saveTransaction, seedStarter, setGoal, fillGoals, type TransactionDraft,
 } from './records'
 import { READY, SPLIT } from '../model/types'
 
@@ -172,4 +172,32 @@ test('a category used by a repeating transaction cannot be deleted', async () =>
   const { putRecords } = await import('./db')
   await putRecords('schedules', [{ id: 's', updatedAt: '', start: '2099-01-01', every: 'month', template: { accountId: 'a', amount: -1, payee: '', categoryId: rent, memo: '' } }])
   expect(await deleteCategory(rent)).toBe(false)
+})
+
+test('a goal is set and removed on the category', async () => {
+  const group = await addGroup('Rücklagen')
+  const id = await addCategory(group, 'Urlaub')
+  await setGoal(id, { kind: 'by-date', amount: 10000, month: '2027-03' })
+  expect((await getRecord('categories', id))!.goal).toEqual({ kind: 'by-date', amount: 10000, month: '2027-03' })
+  await setGoal(id, null)
+  expect('goal' in (await getRecord('categories', id))!).toBe(false)
+})
+
+test('filling goals assigns what is missing, in table order, as far as „Zu verteilen“ lasts', async () => {
+  await createAccount('Giro', 15000, '2026-12-01')
+  const first = await addGroup('Fixkosten')
+  const second = await addGroup('Rücklagen')
+  const later = await addCategory(second, 'Urlaub')
+  const rent = await addCategory(first, 'Miete')
+  const phone = await addCategory(first, 'Handy')
+  await setGoal(later, { kind: 'monthly', amount: 8000 })
+  await setGoal(rent, { kind: 'monthly', amount: 10000 })
+  await setGoal(phone, { kind: 'monthly', amount: 2000 })
+  await assign('2026-12', phone, 500)
+  // 150 € income − 5 € assigned = 145 €: Miete 100 €, Handy 15 €, Urlaub only the last 30 €.
+  expect(await fillGoals('2026-12')).toBe(14500)
+  expect((await getRecord('assignments', `2026-12:${rent}`))!.amount).toBe(10000)
+  expect((await getRecord('assignments', `2026-12:${phone}`))!.amount).toBe(2000)
+  expect((await getRecord('assignments', `2026-12:${later}`))!.amount).toBe(3000)
+  expect(await fillGoals('2026-12')).toBe(0)
 })

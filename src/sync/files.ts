@@ -1,4 +1,5 @@
 import { monthOf } from '../lib/months'
+import { isValidGoal } from '../model/goals'
 import type { Account, Assignment, Base, Category, CategoryGroup, Schedule, Transaction } from '../model/types'
 
 export interface AllRecords {
@@ -144,7 +145,10 @@ export function filesToRecords(files: Map<string, string>): AllRecords & { unrea
       continue
     }
     for (const item of parsed) {
-      if (isRecord(item) && isValid(store, item)) (result[store] as Base[]).push(item)
+      if (!isRecord(item) || !isValid(store, item)) continue
+      // A broken goal costs only the goal, never the category.
+      if (store === 'categories' && 'goal' in item && !isValidGoal((item as Category).goal)) delete (item as Category).goal
+      ;(result[store] as Base[]).push(item)
     }
   }
   return result

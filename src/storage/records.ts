@@ -1,4 +1,6 @@
-import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Transaction } from '../model/types'
+import { computeMonth } from '../model/budget'
+import { goalStatus } from '../model/goals'
+import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Goal, type Transaction } from '../model/types'
 import { getRecord, listAll, listLive, putMany, putRecords } from './db'
 
 export const newId = (): string => crypto.randomUUID()
@@ -227,6 +229,48 @@ export async function saveGroup(group: CategoryGroup): Promise<void> {
 
 export async function saveCategory(category: Category): Promise<void> {
   await putRecords('categories', [category])
+}
+
+/** Sets or (with null) removes the goal of a category. */
+export async function setGoal(categoryId: string, goal: Goal | null): Promise<void> {
+  const category = await getRecord('categories', categoryId)
+  if (!category || category.deleted) return
+  const next: Category = { ...category }
+  if (goal) next.goal = goal
+  else delete next.goal
+  await putRecords('categories', [next])
+}
+
+/**
+ * Assigns to every visible category with a goal what it still needs in `month`, in the order of the
+ * budget table, as long as „Zu verteilen“ lasts. Returns the cents assigned.
+ */
+export async function fillGoals(month: string): Promise<number> {
+  const [groups, categories, assignments, transactions] = await Promise.all([
+    listLive('groups'),
+    listAll('categories'),
+    listAll('assignments'),
+    listAll('transactions'),
+  ])
+  const summary = computeMonth({ categories, assignments, transactions }, month)
+  let left = summary.readyToAssign
+  let total = 0
+  // The same order as the budget table: by order, ties by name.
+  const byOrder = (a: { order: number; name: string }, b: { order: number; name: string }) => a.order - b.order || a.name.localeCompare(b.name, 'de')
+  const groupRank = new Map([...groups].sort(byOrder).map((g, i) => [g.id, i]))
+  const ordered = categories
+    .filter((c) => !c.deleted && !c.hidden && c.goal && groupRank.has(c.groupId))
+    .sort((a, b) => groupRank.get(a.groupId)! - groupRank.get(b.groupId)! || byOrder(a, b))
+  for (const category of ordered) {
+    if (left <= 0) break
+    const row = summary.rows.get(category.id) ?? { assigned: 0, activity: 0, available: 0 }
+    const give = Math.min(goalStatus(category.goal!, row, month).need, left)
+    if (give <= 0) continue
+    await assign(month, category.id, row.assigned + give)
+    left -= give
+    total += give
+  }
+  return total
 }
 
 /** Only categories that were never used can be deleted; others can be hidden. */

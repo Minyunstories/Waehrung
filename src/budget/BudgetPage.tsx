@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { formatAmount } from '../lib/money'
 import { addMonths, monthLabel, thisMonth } from '../lib/months'
 import { computeMonth } from '../model/budget'
-import { READY } from '../model/types'
+import { goalStatus, type GoalStatus } from '../model/goals'
+import { READY, type Category } from '../model/types'
+import { fillGoals } from '../storage/records'
 import { Icon } from '../ui/Icon'
 import { AssignInput } from './AssignInput'
+import { GoalDialog } from './GoalDialog'
 import { MoveMoneyDialog, type MoveRequest } from './MoveMoneyDialog'
 import './budget.css'
 
@@ -21,6 +24,14 @@ function storedMonth(): string {
   return thisMonth()
 }
 
+function goalText(category: Category, status: GoalStatus, available: number): string {
+  const goal = category.goal!
+  if (status.need > 0) return `noch ${formatAmount(status.need)} diesen Monat`
+  if (goal.kind === 'balance' && !status.done) return `${formatAmount(Math.max(0, available))} von ${formatAmount(goal.amount)}`
+  if (goal.kind === 'by-date' && !status.done) return `${formatAmount(Math.max(0, available))} von ${formatAmount(goal.amount)} bis ${monthLabel(goal.month!)}`
+  return 'Ziel erreicht'
+}
+
 function tone(cents: number): string {
   return cents < 0 ? 'negative' : cents > 0 ? 'positive' : 'zero'
 }
@@ -28,7 +39,16 @@ function tone(cents: number): string {
 export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   const [month, setMonthState] = useState(storedMonth)
   const [move, setMove] = useState<MoveRequest | null>(null)
+  const [goalFor, setGoalFor] = useState<string | null>(null)
+  const [filled, setFilled] = useState<{ month: string; cents: number } | null>(null)
   const summary = useMemo(() => computeMonth(data, month), [data, month])
+  const goals = useMemo(() => {
+    const result = new Map<string, GoalStatus>()
+    for (const c of data.categories) {
+      if (c.goal && !c.hidden) result.set(c.id, goalStatus(c.goal, summary.rows.get(c.id) ?? { assigned: 0, activity: 0, available: 0 }, month))
+    }
+    return result
+  }, [data, summary, month])
   const setMonth = (next: string) => {
     setMonthState(next)
     try {
@@ -39,6 +59,17 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
   }
   const ready = summary.readyToAssign
   const empty = { assigned: 0, activity: 0, available: 0 }
+  const groupIds = new Set(data.groups.map((g) => g.id))
+  const totalNeed = data.categories.reduce((sum, c) => sum + (groupIds.has(c.groupId) ? (goals.get(c.id)?.need ?? 0) : 0), 0)
+  const fillable = Math.min(totalNeed, Math.max(0, ready))
+  // The note belongs to the fill just done; once something is missing again it is old news.
+  useEffect(() => {
+    if (fillable > 0) setFilled(null)
+  }, [fillable])
+  const goalCategory = goalFor ? data.categories.find((c) => c.id === goalFor) : undefined
+  const fill = async () => {
+    setFilled({ month, cents: await fillGoals(month) })
+  }
 
   return (
     <div className="page budget-page">
@@ -64,6 +95,17 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
         <span className="ready-amount">{formatAmount(ready)}</span>
         <span className="ready-label">{ready < 0 ? 'Zu viel verteilt' : ready === 0 ? 'Alles verteilt' : 'Zu verteilen'}</span>
       </button>
+
+      {fillable > 0 && (
+        <button className="fill-goals" onClick={() => void fill()}>
+          Ziele auffüllen ({formatAmount(fillable)})
+        </button>
+      )}
+      {filled && filled.month === month && fillable === 0 && (
+        <p className="fill-done" role="status">
+          {filled.cents > 0 ? `${formatAmount(filled.cents)} auf Ziele verteilt` : 'Nichts mehr zu verteilen'}
+        </p>
+      )}
 
       {data.categories.length === 0 ? (
         <p className="muted empty">Noch keine Kategorien. Lege sie unter Einstellungen an.</p>
@@ -91,10 +133,18 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
                 </div>
                 {children.map((category) => {
                   const row = summary.rows.get(category.id) ?? empty
+                  const status = goals.get(category.id)
                   return (
                     <div key={category.id} className="budget-row" role="row">
-                      <span role="rowheader" className="category-name">
-                        {category.name}
+                      <span role="rowheader" className="category-cell">
+                        <button
+                          className="category-name"
+                          onClick={() => setGoalFor(category.id)}
+                          aria-label={`${category.name}, Ziel ${category.goal ? 'ändern' : 'setzen'}`}
+                          aria-describedby={status ? `goal-${category.id}` : undefined}
+                        >
+                          {category.name}
+                        </button>
                       </span>
                       <span role="cell">
                         <AssignInput month={month} categoryId={category.id} name={category.name} value={row.assigned} />
@@ -111,6 +161,14 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
                           {formatAmount(row.available)}
                         </button>
                       </span>
+                      {status && (
+                        <span aria-hidden="true" className={`goal-line${status.need > 0 ? ' goal-need' : status.done ? ' goal-done' : ''}`}>
+                          <span className="goal-bar" aria-hidden="true">
+                            <span style={{ width: `${Math.round(status.progress * 100)}%` }} />
+                          </span>
+                          <span className="goal-text" id={`goal-${category.id}`}>{goalText(category, status, row.available)}</span>
+                        </span>
+                      )}
                     </div>
                   )
                 })}
@@ -119,6 +177,7 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
           })}
         </div>
       )}
+      {goalCategory && <GoalDialog category={goalCategory} month={month} onClose={() => setGoalFor(null)} />}
       {move && <MoveMoneyDialog request={move} data={data} summary={summary} onClose={() => setMove(null)} />}
     </div>
   )

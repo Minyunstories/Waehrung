@@ -17,11 +17,23 @@ export interface CategoryGroup extends Base {
   order: number
 }
 
+/**
+ * A savings goal of a category. monthly: assign `amount` every month. by-date: have `amount`
+ * available by the end of `month` (YYYY-MM). balance: have `amount` available, no date.
+ */
+export interface Goal {
+  kind: 'monthly' | 'by-date' | 'balance'
+  /** Cents, more than 0. */
+  amount: number
+  month?: string
+}
+
 export interface Category extends Base {
   groupId: string
   name: string
   order: number
   hidden?: boolean
+  goal?: Goal
 }
 
 /** Money given to a category in one month. id = `${month}:${categoryId}` */

@@ -95,3 +95,13 @@ test('schedules with a broken date or rhythm are skipped', () => {
   const files = recordsToFiles({ ...sample, schedules: [ok, { ...ok, id: 'x', start: '1.12.2026' }, { ...ok, id: 'y', every: 'daily' as never }] })
   expect(filesToRecords(files).schedules.map((s) => s.id)).toEqual(['s'])
 })
+
+test('a goal travels with its category; a broken goal is dropped, the category kept', () => {
+  const goal = { kind: 'monthly' as const, amount: 5000 }
+  const files = recordsToFiles({ ...sample, categories: [{ ...sample.categories[0], goal }] })
+  expect(filesToRecords(files).categories[0].goal).toEqual(goal)
+  const broken = new Map([['budget/categories.json', JSON.stringify([{ ...sample.categories[0], goal: { kind: 'monthly', amount: -1 } }])]])
+  const loaded = filesToRecords(broken).categories
+  expect(loaded).toHaveLength(1)
+  expect('goal' in loaded[0]).toBe(false)
+})
