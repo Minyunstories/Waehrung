@@ -105,8 +105,9 @@
   .nav {
     top: 0;
     right: auto;
-    width: 200px;
-    grid-template-columns: none;
+    width: 220px;
+    /* minmax(0, …): a long sync status must never widen the column past the bar. */
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 0.25rem;
     padding: 1.25rem 0.75rem;
@@ -143,7 +144,10 @@
   .nav .sync-status {
     position: static;
     margin-top: 1rem;
-    padding: 0.5rem 0.6rem;
+    padding: 0.5rem 0.75rem;
+    white-space: normal;
+    align-items: center;
+    min-width: 0;
   }
 
   .nav .sync-status .sync-label {
@@ -151,7 +155,7 @@
   }
 
   .main {
-    margin-left: 200px;
+    margin-left: 220px;
     padding: 1.5rem 2rem 6rem;
     max-width: none;
   }
