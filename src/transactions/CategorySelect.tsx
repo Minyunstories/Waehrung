@@ -12,11 +12,12 @@ interface Props {
   placeholder?: string
   /** Leaves out one category (the one money is moved from). */
   exclude?: string
+  ariaLabel?: string
 }
 
-export function CategorySelect({ id, data, value, onChange, withReady, readyLabel = 'Zu verteilen (Einnahme)', placeholder, exclude }: Props) {
+export function CategorySelect({ id, data, value, onChange, withReady, readyLabel = 'Zu verteilen (Einnahme)', placeholder, exclude, ariaLabel }: Props) {
   return (
-    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select id={id} aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {withReady && exclude !== READY && <option value={READY}>{readyLabel}</option>}
       {data.groups.map((group) => {

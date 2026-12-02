@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AccountPage } from './accounts/AccountPage'
 import { AccountsPage } from './accounts/AccountsPage'
@@ -7,11 +8,22 @@ import { useBudget } from './app/useBudget'
 import { BudgetPage } from './budget/BudgetPage'
 import { SettingsPage } from './settings/SettingsPage'
 import { useSync } from './sync/SyncProvider'
+import { today } from './lib/months'
+import { generateDue } from './schedules/schedules'
+import { BLOCKED_EVENT, SYNCED_EVENT } from './storage/db'
 
 export function AppRoutes() {
   const data = useBudget()
   const sync = useSync()
-  if (!data.loaded) return null
+  useDueSchedules()
+  const blocked = useBlocked()
+  if (!data.loaded) {
+    return blocked ? (
+      <p className="blocked-notice" role="alert">
+        Die App ist noch in einem anderen Fenster oder Tab mit einer älteren Version geöffnet. Bitte schließe es, dann geht es hier weiter.
+      </p>
+    ) : null
+  }
   // A device without accounts and without sync starts with the welcome screen.
   if (data.accounts.length === 0 && data.categories.length === 0 && !sync?.settings) return <Onboarding />
 
@@ -26,4 +38,31 @@ export function AppRoutes() {
       </Routes>
     </Layout>
   )
+}
+
+/** Enters repeating transactions that are due: on start, after a sync, and when the app comes back into view. */
+function useDueSchedules() {
+  useEffect(() => {
+    const run = () => void generateDue(today())
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run()
+    }
+    run()
+    window.addEventListener(SYNCED_EVENT, run)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener(SYNCED_EVENT, run)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+}
+
+function useBlocked(): boolean {
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => {
+    const onBlocked = () => setBlocked(true)
+    window.addEventListener(BLOCKED_EVENT, onBlocked)
+    return () => window.removeEventListener(BLOCKED_EVENT, onBlocked)
+  }, [])
+  return blocked
 }

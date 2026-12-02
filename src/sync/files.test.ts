@@ -13,6 +13,7 @@ const sample: AllRecords = {
   categories: [{ id: 'food', groupId: 'g', name: 'Lebensmittel', order: 0, updatedAt: T }],
   assignments: [{ id: '2026-12:food', month: '2026-12', categoryId: 'food', amount: 20000, updatedAt: T }],
   transactions: [tx('t2', '2026-12-03'), tx('t1', '2026-11-30', { categoryId: READY, amount: 100000 }), tx('t3', '2026-12-01', { deleted: true })],
+  schedules: [{ id: 's', updatedAt: T, start: '2026-12-01', every: 'month', template: { accountId: 'a', amount: -100, payee: 'Abo', categoryId: 'food', memo: '' } }],
 }
 
 test('records become files and come back unchanged', () => {
@@ -22,6 +23,7 @@ test('records become files and come back unchanged', () => {
     'budget/categories.json',
     'budget/groups.json',
     'budget/months/2026-12.json',
+    'budget/schedules.json',
     'budget/transactions/2026-11.json',
     'budget/transactions/2026-12.json',
   ])
@@ -74,8 +76,22 @@ test('only budget files take part', () => {
   expect(classifyPath('budget/accounts.json')).toBe(true)
   expect(classifyPath('budget/transactions/2026-12.json')).toBe(true)
   expect(classifyPath('budget/months/2026-12.json')).toBe(true)
+  expect(classifyPath('budget/schedules.json')).toBe(true)
   expect(classifyPath('README.md')).toBe(false)
   expect(classifyPath('budget/.minyunbudget.json')).toBe(false)
   expect(classifyPath('budget/transactions/notes.json')).toBe(false)
   expect(stableJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}')
+})
+
+test('a split whose parts do not add up is skipped', () => {
+  const good = tx('s1', '2026-12-01', { categoryId: 'split', amount: -500, splits: [{ categoryId: 'a', amount: -200 }, { categoryId: 'b', amount: -300 }] })
+  const bad = tx('s2', '2026-12-01', { categoryId: 'split', amount: -500, splits: [{ categoryId: 'a', amount: -200 }] })
+  const read = filesToRecords(recordsToFiles({ ...sample, transactions: [good, bad] }))
+  expect(read.transactions.map((t) => t.id)).toEqual(['s1'])
+})
+
+test('schedules with a broken date or rhythm are skipped', () => {
+  const ok = sample.schedules[0]
+  const files = recordsToFiles({ ...sample, schedules: [ok, { ...ok, id: 'x', start: '1.12.2026' }, { ...ok, id: 'y', every: 'daily' as never }] })
+  expect(filesToRecords(files).schedules.map((s) => s.id)).toEqual(['s'])
 })

@@ -111,3 +111,39 @@
   display: grid;
   gap: 0.5rem;
 }
+
+.schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-list li {
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  min-height: 56px;
+  padding: 0.4rem 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-row > span:last-child {
+  white-space: nowrap;
+}
+
+.schedule-main {
+  display: grid;
+  min-width: 0;
+}
+
+.positive-amount {
+  color: var(--ok);
+}

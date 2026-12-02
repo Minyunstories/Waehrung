@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CHANGED_EVENT, listLive, SYNCED_EVENT } from '../storage/db'
-import type { Account, Assignment, Category, CategoryGroup, Transaction } from '../model/types'
+import type { Account, Assignment, Category, CategoryGroup, Schedule, Transaction } from '../model/types'
 
 export interface BudgetSnapshot {
   loaded: boolean
@@ -9,17 +9,19 @@ export interface BudgetSnapshot {
   categories: Category[]
   assignments: Assignment[]
   transactions: Transaction[]
+  schedules: Schedule[]
 }
 
-const EMPTY: BudgetSnapshot = { loaded: false, accounts: [], groups: [], categories: [], assignments: [], transactions: [] }
+const EMPTY: BudgetSnapshot = { loaded: false, accounts: [], groups: [], categories: [], assignments: [], transactions: [], schedules: [] }
 
 async function load(): Promise<BudgetSnapshot> {
-  const [accounts, groups, categories, assignments, transactions] = await Promise.all([
+  const [accounts, groups, categories, assignments, transactions, schedules] = await Promise.all([
     listLive('accounts'),
     listLive('groups'),
     listLive('categories'),
     listLive('assignments'),
     listLive('transactions'),
+    listLive('schedules'),
   ])
   const byOrder = <T extends { order: number; name: string }>(a: T, b: T) => a.order - b.order || a.name.localeCompare(b.name, 'de')
   return {
@@ -29,6 +31,7 @@ async function load(): Promise<BudgetSnapshot> {
     categories: categories.sort(byOrder),
     assignments,
     transactions,
+    schedules,
   }
 }
 

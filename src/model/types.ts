@@ -31,6 +31,13 @@ export interface Assignment extends Base {
   amount: number
 }
 
+export interface Split {
+  /** A category id or READY. */
+  categoryId: string
+  amount: number
+  memo?: string
+}
+
 export type Cleared = 'open' | 'cleared' | 'reconciled'
 
 export interface Transaction extends Base {
@@ -44,13 +51,39 @@ export interface Transaction extends Base {
   categoryId: string | null
   memo: string
   cleared: Cleared
+  /** With categoryId SPLIT: the parts, adding up to amount. */
+  splits?: Split[]
   /** Both halves of a transfer share this id. */
   transferId?: string
   transferAccountId?: string
 }
 
+export type Rhythm = 'week' | 'month' | 'quarter' | 'year'
+
+/** A transaction that repeats. Due dates are entered by the app itself (src/schedules). */
+export interface Schedule extends Base {
+  /** First date, YYYY-MM-DD; also gives the day of the month. */
+  start: string
+  every: Rhythm
+  /** Last possible date. */
+  until?: string
+  /** No dates before this one (set when the rhythm or end changes, so past dates are not filled in). */
+  from?: string
+  template: Pick<Transaction, 'accountId' | 'amount' | 'payee' | 'categoryId' | 'memo' | 'splits' | 'transferAccountId'>
+}
+
 /** The category id of income: money that is waiting for a job („Zu verteilen“). */
 export const READY = 'ready'
+
+/** The category id of a transaction split into parts (see Transaction.splits). */
+export const SPLIT = 'split'
+
+/** The amounts per category of one transaction (none for a transfer). */
+export function partsOf(t: Pick<Transaction, 'categoryId' | 'amount' | 'splits'>): { categoryId: string; amount: number }[] {
+  if (t.categoryId === null) return []
+  if (t.categoryId === SPLIT) return t.splits ?? []
+  return [{ categoryId: t.categoryId, amount: t.amount }]
+}
 
 export function assignmentId(month: string, categoryId: string): string {
   return `${month}:${categoryId}`

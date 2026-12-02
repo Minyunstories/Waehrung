@@ -1,5 +1,5 @@
 import { monthOf } from '../lib/months'
-import type { Account, Assignment, Base, Category, CategoryGroup, Transaction } from '../model/types'
+import type { Account, Assignment, Base, Category, CategoryGroup, Schedule, Transaction } from '../model/types'
 
 export interface AllRecords {
   accounts: Account[]
@@ -7,10 +7,11 @@ export interface AllRecords {
   categories: Category[]
   assignments: Assignment[]
   transactions: Transaction[]
+  schedules: Schedule[]
 }
 
 export type StoreName = keyof AllRecords
-export const RECORD_STORES: StoreName[] = ['accounts', 'groups', 'categories', 'assignments', 'transactions']
+export const RECORD_STORES: StoreName[] = ['accounts', 'groups', 'categories', 'assignments', 'transactions', 'schedules']
 
 export const MARKER_PATH = 'budget/.minyunbudget.json'
 
@@ -18,6 +19,7 @@ const FIXED: Record<string, StoreName> = {
   'budget/accounts.json': 'accounts',
   'budget/groups.json': 'groups',
   'budget/categories.json': 'categories',
+  'budget/schedules.json': 'schedules',
 }
 
 function storeOf(path: string): StoreName | null {
@@ -97,15 +99,36 @@ function isValid(store: StoreName, r: Base): boolean {
   switch (store) {
     case 'assignments':
       return typeof x.month === 'string' && typeof x.categoryId === 'string' && Number.isSafeInteger(x.amount)
-    case 'transactions':
-      return typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isSafeInteger(x.amount) && typeof x.accountId === 'string'
+    case 'schedules': {
+      const t = x.template as Record<string, unknown> | undefined
+      const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+      return (
+        date(x.start) &&
+        (x.until === undefined || date(x.until)) &&
+        (x.from === undefined || date(x.from)) &&
+        ['week', 'month', 'quarter', 'year'].includes(x.every as string) &&
+        !!t && typeof t.accountId === 'string' &&
+        Number.isSafeInteger(t.amount)
+      )
+    }
+    case 'transactions': {
+      const basic = typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isSafeInteger(x.amount) && typeof x.accountId === 'string'
+      if (!basic || x.categoryId !== 'split') return basic
+      // Parts must add up; otherwise budget and account would drift apart.
+      const parts = x.splits as { categoryId?: unknown; amount?: unknown }[] | undefined
+      return (
+        Array.isArray(parts) &&
+        parts.every((p) => p && typeof p.categoryId === 'string' && Number.isSafeInteger(p.amount)) &&
+        parts.reduce((sum, p) => sum + (p.amount as number), 0) === x.amount
+      )
+    }
     default:
       return true
   }
 }
 
 export function filesToRecords(files: Map<string, string>): AllRecords & { unreadable: string[] } {
-  const result: AllRecords & { unreadable: string[] } = { accounts: [], groups: [], categories: [], assignments: [], transactions: [], unreadable: [] }
+  const result: AllRecords & { unreadable: string[] } = { accounts: [], groups: [], categories: [], assignments: [], transactions: [], schedules: [], unreadable: [] }
   for (const [path, text] of files) {
     const store = storeOf(path)
     if (!store) continue

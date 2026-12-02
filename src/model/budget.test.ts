@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { computeMonth } from './budget'
-import { READY, type Assignment, type Category, type Transaction } from './types'
+import { READY, SPLIT, type Assignment, type Category, type Transaction } from './types'
 
 const T = '2026-12-01T00:00:00.000Z'
 const food: Category = { id: 'food', groupId: 'g', name: 'Lebensmittel', order: 0, updatedAt: T }
@@ -59,4 +59,20 @@ test('spending in a later month does not affect earlier months', () => {
   const data = { categories: [food], assignments: [assign('2026-11', 'food', 1000)], transactions: [tx('2026-12-10', -400, 'food')] }
   expect(computeMonth(data, '2026-11').rows.get('food')!.available).toBe(1000)
   expect(computeMonth(data, '2026-12').rows.get('food')).toEqual({ assigned: 0, activity: -400, available: 600 })
+})
+
+test('a split transaction counts in each of its categories', () => {
+  const data = {
+    categories: [food, rent],
+    assignments: [],
+    transactions: [
+      tx('2026-12-02', -5000, SPLIT, { splits: [{ categoryId: 'food', amount: -3000 }, { categoryId: 'rent', amount: -2000 }] }),
+      tx('2026-12-03', 10000, SPLIT, { splits: [{ categoryId: READY, amount: 9000 }, { categoryId: 'food', amount: 1000 }] }),
+    ],
+  }
+  const dec = computeMonth(data, '2026-12')
+  expect(dec.rows.get('food')!.activity).toBe(-2000)
+  expect(dec.rows.get('rent')!.activity).toBe(-2000)
+  expect(dec.readyToAssign).toBe(9000)
+  expect(dec.rows.has(SPLIT)).toBe(false)
 })

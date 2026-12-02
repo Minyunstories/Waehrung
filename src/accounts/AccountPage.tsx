@@ -4,7 +4,7 @@ import { useTransactionForm } from '../app/TransactionFormContext'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { formatAmount } from '../lib/money'
 import { formatDate } from '../lib/months'
-import { READY, type Transaction } from '../model/types'
+import { READY, SPLIT, type Transaction } from '../model/types'
 import { saveAccount, setCleared } from '../storage/records'
 import { PromptDialog } from '../ui/Dialogs'
 import { Icon } from '../ui/Icon'
@@ -42,7 +42,7 @@ export function AccountPage({ data }: { data: BudgetSnapshot }) {
       const other = data.accounts.find((a) => a.id === t.transferAccountId)?.name ?? 'anderes Konto'
       return { title: t.amount < 0 ? `Umbuchung nach ${other}` : `Umbuchung von ${other}`, sub: t.memo }
     }
-    const category = t.categoryId === READY ? 'Zu verteilen' : (data.categories.find((c) => c.id === t.categoryId)?.name ?? 'Ohne Kategorie')
+    const category = t.categoryId === SPLIT ? `${t.splits?.length ?? 0} Kategorien` : t.categoryId === READY ? 'Zu verteilen' : (data.categories.find((c) => c.id === t.categoryId)?.name ?? 'Ohne Kategorie')
     return { title: t.payee || category, sub: [t.payee ? category : '', t.memo].filter(Boolean).join(' · ') }
   }
 

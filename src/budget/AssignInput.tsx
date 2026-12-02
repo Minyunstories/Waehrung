@@ -43,9 +43,10 @@ export function AssignInput({ month, categoryId, name, value }: Props) {
       placeholder="0,00 €"
       onFocus={(e) => {
         initial.current = value === 0 ? '' : formatPlain(value)
+        // Select right away (not a frame later), so the first typed key replaces the old amount.
+        e.currentTarget.value = initial.current
+        e.currentTarget.select()
         setText(initial.current)
-        const input = e.currentTarget
-        requestAnimationFrame(() => input.select())
       }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => void commit()}

@@ -241,3 +241,10 @@ button {
   padding: 2rem 0;
   text-align: center;
 }
+
+.blocked-notice {
+  max-width: 420px;
+  margin: 4rem auto;
+  padding: 0 1rem;
+  text-align: center;
+}

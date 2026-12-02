@@ -1,5 +1,5 @@
 import { addMonths, monthOf } from '../lib/months'
-import { READY, type Assignment, type Category, type Transaction } from './types'
+import { partsOf, READY, type Assignment, type Category, type Transaction } from './types'
 
 export interface CategoryMonth {
   assigned: number
@@ -40,14 +40,16 @@ export function computeMonth(data: BudgetData, month: string): MonthSummary {
   }
   let income = 0
   for (const t of data.transactions) {
-    if (t.deleted || t.categoryId === null) continue
+    if (t.deleted) continue
     const m = monthOf(t.date)
-    if (t.categoryId === READY) {
-      if (m <= month) income += t.amount
-      continue
+    for (const part of partsOf(t)) {
+      if (part.categoryId === READY) {
+        if (m <= month) income += part.amount
+        continue
+      }
+      add(activity, m, part.categoryId, part.amount)
+      if (m < first) first = m
     }
-    add(activity, m, t.categoryId, t.amount)
-    if (m < first) first = m
   }
 
   const rows = new Map<string, CategoryMonth>()

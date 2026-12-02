@@ -5,7 +5,7 @@ import {
   accountBalances, confirmReconciled, repairTransfers, addCategory, addGroup, assign, createAccount, deleteCategory, deleteTransaction, moveMoney,
   payeeSuggestions, reconcile, saveTransaction, seedStarter, type TransactionDraft,
 } from './records'
-import { READY } from '../model/types'
+import { READY, SPLIT } from '../model/types'
 
 beforeEach(async () => {
   await clearAll()
@@ -147,4 +147,29 @@ test('a transfer half whose partner was deleted elsewhere is deleted too', async
   expect(await repairTransfers()).toBe(1)
   expect(await listLive('transactions')).toEqual([])
   expect(await repairTransfers()).toBe(0)
+})
+
+test('split transactions: a used category cannot be deleted; no category is suggested for the payee', async () => {
+  const group = await addGroup('Alltag')
+  const food = await addCategory(group, 'Lebensmittel')
+  const drug = await addCategory(group, 'Drogerie')
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  await saveTransaction(draft(giro, -500, { payee: 'dm', categoryId: SPLIT, splits: [{ categoryId: food, amount: -200 }, { categoryId: drug, amount: -300 }] }))
+  expect(await deleteCategory(drug)).toBe(false)
+  expect(await payeeSuggestions('dm')).toEqual([{ payee: 'dm', categoryId: null }])
+})
+
+test('a transaction that is no longer split loses its parts', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const id = await saveTransaction(draft(giro, -500, { categoryId: SPLIT, splits: [{ categoryId: 'a', amount: -200 }, { categoryId: 'b', amount: -300 }] }))
+  await saveTransaction({ ...(await getRecord('transactions', id))!, categoryId: 'a', splits: undefined })
+  expect((await getRecord('transactions', id))!.splits).toBeUndefined()
+})
+
+test('a category used by a repeating transaction cannot be deleted', async () => {
+  const group = await addGroup('Fixkosten')
+  const rent = await addCategory(group, 'Miete')
+  const { putRecords } = await import('./db')
+  await putRecords('schedules', [{ id: 's', updatedAt: '', start: '2099-01-01', every: 'month', template: { accountId: 'a', amount: -1, payee: '', categoryId: rent, memo: '' } }])
+  expect(await deleteCategory(rent)).toBe(false)
 })

@@ -15,16 +15,34 @@ interface BudgetDB extends DBSchema {
   categories: { key: string; value: AllRecords['categories'][number] }
   assignments: { key: string; value: AllRecords['assignments'][number] }
   transactions: { key: string; value: AllRecords['transactions'][number] }
+  schedules: { key: string; value: AllRecords['schedules'][number] }
   syncState: { key: string; value: { repository: string; base: [string, string][] } }
 }
+
+/** Fired when the database cannot be upgraded because another window holds it. */
+export const BLOCKED_EVENT = 'mb:blocked'
 
 let connection: Promise<IDBPDatabase<BudgetDB>> | null = null
 
 export function db(): Promise<IDBPDatabase<BudgetDB>> {
-  connection ??= openDB<BudgetDB>('minyunbudget', 1, {
-    upgrade(database) {
-      for (const store of RECORD_STORES) database.createObjectStore(store, { keyPath: 'id' })
-      database.createObjectStore('syncState', { keyPath: 'repository' })
+  connection ??= openDB<BudgetDB>('minyunbudget', 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        for (const store of ['accounts', 'groups', 'categories', 'assignments', 'transactions'] as const) database.createObjectStore(store, { keyPath: 'id' })
+        database.createObjectStore('syncState', { keyPath: 'repository' })
+      }
+      // Version 2: repeating transactions.
+      if (oldVersion < 2) database.createObjectStore('schedules', { keyPath: 'id' })
+    },
+    // An older version of the app is still open in another window and holds the database.
+    blocked() {
+      window.dispatchEvent(new Event(BLOCKED_EVENT))
+    },
+    // A newer version wants to upgrade: let go and reload, so this window gets the new version too.
+    blocking() {
+      void connection?.then((database) => database.close())
+      connection = null
+      window.location.reload()
     },
   })
   return connection
@@ -119,8 +137,8 @@ export async function listLive<S extends StoreName>(store: S): Promise<RecordOf<
 export async function readEverything(): Promise<AllRecords> {
   const database = await db()
   const tx = database.transaction(RECORD_STORES, 'readonly')
-  const [accounts, groups, categories, assignments, transactions] = await Promise.all(RECORD_STORES.map((s) => tx.objectStore(s).getAll()))
-  return { accounts, groups, categories, assignments, transactions } as AllRecords
+  const lists = await Promise.all(RECORD_STORES.map((s) => tx.objectStore(s).getAll()))
+  return Object.fromEntries(RECORD_STORES.map((store, index) => [store, lists[index]])) as unknown as AllRecords
 }
 
 export async function loadBase(repository: string): Promise<Map<string, string> | undefined> {

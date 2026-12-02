@@ -1,4 +1,4 @@
-import { assignmentId, live, READY, type Account, type Category, type CategoryGroup, type Transaction } from '../model/types'
+import { assignmentId, live, partsOf, READY, SPLIT, type Account, type Category, type CategoryGroup, type Transaction } from '../model/types'
 import { getRecord, listAll, listLive, putMany, putRecords } from './db'
 
 export const newId = (): string => crypto.randomUUID()
@@ -62,6 +62,7 @@ export async function saveTransaction(draft: TransactionDraft): Promise<string> 
     const mine: Transaction = { ...before, ...draft, id, payee: '', categoryId: null, transferId, updatedAt: before?.updatedAt ?? '' }
     // Saving brings back a transaction another device deleted meanwhile.
     delete mine.deleted
+    delete mine.splits
     const keep = oldMirror && oldMirror.accountId === draft.transferAccountId ? oldMirror : undefined
     if (oldMirror && !keep) changes.push({ ...oldMirror, deleted: true })
     changes.push(mine, {
@@ -81,6 +82,7 @@ export async function saveTransaction(draft: TransactionDraft): Promise<string> 
   } else {
     const mine: Transaction = { ...before, ...draft, id, updatedAt: before?.updatedAt ?? '' }
     delete mine.deleted
+    if (mine.categoryId !== SPLIT) delete mine.splits
     delete mine.transferId
     delete mine.transferAccountId
     if (oldMirror) changes.push({ ...oldMirror, deleted: true })
@@ -202,7 +204,7 @@ export async function payeeSuggestions(text: string, limit = 6): Promise<PayeeSu
   return [...found.values()]
     .sort((a, b) => b.count - a.count || a.payee.localeCompare(b.payee, 'de'))
     .slice(0, limit)
-    .map((entry) => ({ payee: entry.payee, categoryId: entry.last.categoryId }))
+    .map((entry) => ({ payee: entry.payee, categoryId: entry.last.categoryId === SPLIT ? null : entry.last.categoryId }))
 }
 
 export async function addGroup(name: string): Promise<string> {
@@ -230,8 +232,9 @@ export async function saveCategory(category: Category): Promise<void> {
 /** Only categories that were never used can be deleted; others can be hidden. */
 export async function deleteCategory(id: string): Promise<boolean> {
   const used =
-    (await listLive('transactions')).some((t) => t.categoryId === id) ||
-    (await listLive('assignments')).some((a) => a.categoryId === id && a.amount !== 0)
+    (await listLive('transactions')).some((t) => partsOf(t).some((p) => p.categoryId === id)) ||
+    (await listLive('assignments')).some((a) => a.categoryId === id && a.amount !== 0) ||
+    (await listLive('schedules')).some((s) => partsOf(s.template).some((p) => p.categoryId === id))
   const category = await getRecord('categories', id)
   if (used || !category) return false
   await putRecords('categories', [{ ...category, deleted: true }])

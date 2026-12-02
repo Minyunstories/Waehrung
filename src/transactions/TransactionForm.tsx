@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
-import { formatPlain, parseAmount } from '../lib/money'
+import { formatAmount, formatPlain, parseAmount } from '../lib/money'
 import { today } from '../lib/months'
-import { READY, type Transaction } from '../model/types'
+import { READY, SPLIT, type Rhythm, type Split, type Transaction } from '../model/types'
+import { createSchedule, generateDue } from '../schedules/schedules'
+import { RHYTHM_LABEL } from '../schedules/labels'
 import { deleteTransaction, payeeSuggestions, saveTransaction, type PayeeSuggestion } from '../storage/records'
 import { CategorySelect } from './CategorySelect'
 import './transactions.css'
@@ -40,18 +42,24 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
   const [kind, setKind] = useState<Kind>(() => (initial?.transferId ? 'transfer' : initial && initial.amount > 0 ? 'income' : 'expense'))
   const [amount, setAmount] = useState(initial ? formatPlain(Math.abs(initial.amount)) : '')
   const [payee, setPayee] = useState(initial?.payee ?? '')
-  const [categoryId, setCategoryId] = useState<string>(initial?.categoryId ?? '')
+  const [categoryId, setCategoryId] = useState<string>(initial?.categoryId === SPLIT ? '' : (initial?.categoryId ?? ''))
+  /** Null: one category. Otherwise the parts, amounts as typed (without sign). */
+  const [parts, setParts] = useState<{ categoryId: string; amount: string }[] | null>(() =>
+    initial?.categoryId === SPLIT && initial.splits ? initial.splits.map((p) => ({ categoryId: p.categoryId, amount: formatPlain(Math.abs(p.amount)) })) : null,
+  )
   const [account, setAccount] = useState(firstAccount)
   const [target, setTarget] = useState(initial?.transferAccountId ?? accounts.find((a) => a.id !== firstAccount)?.id ?? '')
   const [date, setDate] = useState(initial?.date ?? today())
   const [memo, setMemo] = useState(initial?.memo ?? '')
   const [cleared, setCleared] = useState(initial ? initial.cleared !== 'open' : false)
   const [error, setError] = useState<string | null>(null)
+  const [repeat, setRepeat] = useState<Rhythm | ''>('')
+  const [until, setUntil] = useState('')
   const [suggestions, setSuggestions] = useState<PayeeSuggestion[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
   const categoryTouched = useRef(!!initial)
   const amountRef = useRef<HTMLInputElement>(null)
-  const ids = { amount: useId(), payee: useId(), category: useId(), account: useId(), target: useId(), date: useId(), memo: useId() }
+  const ids = { repeat: useId(), until: useId(), amount: useId(), payee: useId(), category: useId(), account: useId(), target: useId(), date: useId(), memo: useId() }
 
   useEffect(() => {
     amountRef.current?.focus({ preventScroll: true })
@@ -89,21 +97,53 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
     if (cents === null || cents === 0) return setError('Bitte einen Betrag eingeben, z. B. 12,50.')
     if (!account) return setError('Bitte zuerst ein Konto anlegen.')
     if (kind === 'transfer' && (!target || target === account)) return setError('Bitte ein anderes Zielkonto wählen.')
-    if (kind === 'expense' && !categoryId) return setError('Bitte eine Kategorie wählen.')
-    const signed = kind === 'income' ? Math.abs(cents) : -Math.abs(cents)
+    const sign = kind === 'income' ? 1 : -1
+    const signed = sign * Math.abs(cents)
+    let splits: Split[] | undefined
+    if (kind !== 'transfer' && parts) {
+      splits = []
+      for (const part of parts) {
+        const value = parseAmount(part.amount)
+        if (!part.categoryId || value === null || value <= 0) return setError('Bitte in jeder Zeile eine Kategorie und einen Betrag angeben.')
+        splits.push({ categoryId: part.categoryId, amount: sign * value })
+      }
+      if (splits.reduce((sum, p) => sum + p.amount, 0) !== signed) return setError('Die Teile ergeben noch nicht den ganzen Betrag.')
+    } else if (kind === 'expense' && !categoryId) return setError('Bitte eine Kategorie wählen.')
     const reconciled = initial?.cleared === 'reconciled'
-    await saveTransaction({
-      ...(initial ?? {}),
-      id: initial?.id,
-      accountId: account,
-      date,
-      amount: signed,
-      payee: kind === 'transfer' ? '' : payee.trim(),
-      categoryId: kind === 'transfer' ? null : kind === 'income' ? categoryId || READY : categoryId,
-      memo: memo.trim(),
-      cleared: cleared ? (reconciled ? 'reconciled' : 'cleared') : 'open',
-      transferAccountId: kind === 'transfer' ? target : undefined,
-    })
+    const categoryValue = kind === 'transfer' ? null : splits ? SPLIT : kind === 'income' ? categoryId || READY : categoryId
+    if (repeat) {
+      if (until && until < date) return setError('„Bis“ liegt vor dem ersten Datum.')
+      // The first date is entered by the schedule itself, so both devices agree on it.
+      await createSchedule({
+        start: date,
+        every: repeat,
+        ...(until ? { until } : {}),
+        template: {
+          accountId: account,
+          amount: signed,
+          payee: kind === 'transfer' ? '' : payee.trim(),
+          categoryId: categoryValue,
+          memo: memo.trim(),
+          ...(splits ? { splits } : {}),
+          ...(kind === 'transfer' ? { transferAccountId: target } : {}),
+        },
+      })
+      await generateDue(today())
+    } else {
+      await saveTransaction({
+        ...(initial ?? {}),
+        id: initial?.id,
+        accountId: account,
+        date,
+        amount: signed,
+        payee: kind === 'transfer' ? '' : payee.trim(),
+        categoryId: categoryValue,
+        splits,
+        memo: memo.trim(),
+        cleared: cleared ? (reconciled ? 'reconciled' : 'cleared') : 'open',
+        transferAccountId: kind === 'transfer' ? target : undefined,
+      })
+    }
     try {
       localStorage.setItem(LAST_ACCOUNT, account)
     } catch {
@@ -215,20 +255,39 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
                 ))}
               </div>
             )}
-            <label className="field" htmlFor={ids.category}>
-              <span>Kategorie</span>
-              <CategorySelect
-                id={ids.category}
-                data={data}
-                value={categoryId}
-                withReady
-                placeholder="Kategorie wählen"
-                onChange={(value) => {
-                  categoryTouched.current = true
-                  setCategoryId(value)
-                }}
-              />
-            </label>
+            {parts ? (
+              <SplitRows data={data} parts={parts} total={parseAmount(amount)} onChange={setParts} />
+            ) : (
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor={ids.category}>Kategorie</label>
+                  <button
+                    type="button"
+                    className="ghost link-button"
+                    onClick={() => {
+                      const total = parseAmount(amount)
+                      setParts([
+                        { categoryId, amount: total ? formatPlain(Math.abs(total)) : '' },
+                        { categoryId: '', amount: '' },
+                      ])
+                    }}
+                  >
+                    Aufteilen
+                  </button>
+                </div>
+                <CategorySelect
+                  id={ids.category}
+                  data={data}
+                  value={categoryId}
+                  withReady
+                  placeholder="Kategorie wählen"
+                  onChange={(value) => {
+                    categoryTouched.current = true
+                    setCategoryId(value)
+                  }}
+                />
+              </div>
+            )}
             <label className="field" htmlFor={ids.account}>
               <span>Konto</span>
               <select id={ids.account} value={account} onChange={(e) => setAccount(e.target.value)}>
@@ -247,11 +306,35 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
             <span>Datum</span>
             <input id={ids.date} type="date" value={date} required onChange={(e) => e.target.value && setDate(e.target.value)} />
           </label>
-          <label className="check-field">
-            <input type="checkbox" checked={cleared} onChange={(e) => setCleared(e.target.checked)} />
-            <span>Schon auf dem Konto</span>
-          </label>
+          {!repeat && (
+            <label className="check-field">
+              <input type="checkbox" checked={cleared} onChange={(e) => setCleared(e.target.checked)} />
+              <span>Schon auf dem Konto</span>
+            </label>
+          )}
         </div>
+
+        {!initial && (
+          <div className="field-row">
+            <label className="field" htmlFor={ids.repeat}>
+              <span>Wiederholen</span>
+              <select id={ids.repeat} value={repeat} onChange={(e) => setRepeat(e.target.value as Rhythm | '')}>
+                <option value="">Nicht wiederholen</option>
+                {(Object.keys(RHYTHM_LABEL) as Rhythm[]).map((r) => (
+                  <option key={r} value={r}>
+                    {RHYTHM_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {repeat && (
+              <label className="field" htmlFor={ids.until}>
+                <span>Bis (optional)</span>
+                <input id={ids.until} type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+              </label>
+            )}
+          </div>
+        )}
 
         <label className="field" htmlFor={ids.memo}>
           <span>Notiz</span>
@@ -288,5 +371,71 @@ export function TransactionForm({ data, initial: given, accountId, onClose }: Pr
         </div>
       </form>
     </div>
+  )
+}
+
+interface SplitProps {
+  data: BudgetSnapshot
+  parts: { categoryId: string; amount: string }[]
+  /** The whole amount as typed, null while it is not a number. */
+  total: number | null
+  onChange: (parts: { categoryId: string; amount: string }[] | null) => void
+}
+
+/** One row per category; shows what is left to give a category. */
+function SplitRows({ data, parts, total, onChange }: SplitProps) {
+  const used = parts.reduce((sum, p) => sum + Math.abs(parseAmount(p.amount) ?? 0), 0)
+  const left = total === null ? null : Math.abs(total) - used
+  const update = (index: number, change: Partial<{ categoryId: string; amount: string }>) =>
+    onChange(parts.map((p, i) => (i === index ? { ...p, ...change } : p)))
+
+  return (
+    <fieldset className="split-rows">
+      <legend>Aufgeteilt</legend>
+      {parts.map((part, index) => (
+        <div className="split-row" key={index}>
+          <CategorySelect
+            data={data}
+            value={part.categoryId}
+            withReady
+            placeholder="Kategorie"
+            ariaLabel={`Kategorie Teil ${index + 1}`}
+            onChange={(value) => update(index, { categoryId: value })}
+          />
+          <input
+            inputMode="decimal"
+            aria-label={`Betrag Teil ${index + 1}`}
+            placeholder="0,00"
+            value={part.amount}
+            onChange={(e) => update(index, { amount: e.target.value })}
+          />
+          <button
+            type="button"
+            className="ghost icon-button"
+            aria-label={`Teil ${index + 1} entfernen`}
+            onClick={() => {
+              const next = parts.filter((_, i) => i !== index)
+              onChange(next.length === 0 ? null : next)
+            }}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <div className="split-foot">
+        <button
+          type="button"
+          className="ghost link-button"
+          onClick={() => onChange([...parts, { categoryId: '', amount: left && left > 0 ? formatPlain(left) : '' }])}
+        >
+          + Weitere Kategorie
+        </button>
+        {left !== null && (
+          <span className={left === 0 ? 'split-done' : 'split-left'} role="status">
+            {left === 0 ? 'Alles verteilt' : left > 0 ? `Noch ${formatAmount(left)}` : `${formatAmount(-left)} zu viel`}
+          </span>
+        )}
+      </div>
+    </fieldset>
   )
 }
