@@ -23,7 +23,7 @@
 
 .sync-pending .sync-dot,
 .sync-offline .sync-dot {
-  background: #e0b34f;
+  background: var(--warn);
 }
 
 .sync-remote .sync-dot {

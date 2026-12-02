@@ -24,35 +24,40 @@
 .segmented {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 3px;
+  gap: 4px;
+  background: var(--surface-2);
+  border-radius: 16px;
+  padding: 4px;
 }
 
 .segmented button {
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
+  min-height: 44px;
   padding: 0.4rem 0.2rem;
   font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
 }
 
-.segmented button.active {
-  background: var(--surface-2);
-  color: var(--primary);
-  font-weight: 600;
+.segmented button.active,
+.segmented button.active:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--primary-ink);
+  font-weight: 700;
 }
 
 .amount-input {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0 0.8rem;
-  font-size: 1.6rem;
-  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: 22px;
+  padding: 0.2rem 1.1rem;
+  font-size: 2.4rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -67,16 +72,24 @@
   background: transparent;
   font-size: inherit;
   font-weight: inherit;
-  padding: 0.5rem 0;
+  min-height: 0;
+  padding: 0.45rem 0;
   outline: none;
+  color: var(--text-strong);
+}
+
+.amount-input > span:last-child {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-muted);
 }
 
 .amount-input.expense > span:first-child {
-  color: var(--danger);
+  color: var(--text-muted);
 }
 
 .amount-input.income > span:first-child {
-  color: var(--ok);
+  color: var(--accent);
 }
 
 .chips {
@@ -89,8 +102,11 @@
 .chip {
   min-height: 34px;
   padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  font-size: 14px;
+  border-radius: 18px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cfe0da;
   background: var(--surface-2);
 }
 
@@ -117,7 +133,9 @@
 
 .field-label-row label {
   font-size: 13px;
+  font-weight: 600;
   color: var(--text-muted);
+  padding-left: 0.2rem;
 }
 
 .link-button {
@@ -129,7 +147,7 @@
 
 .split-rows {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 16px;
   margin: 0;
   padding: 0.4rem 0.6rem 0.5rem;
   display: grid;
@@ -163,7 +181,7 @@
 }
 
 .split-left {
-  color: #e0b34f;
+  color: var(--warn);
 }
 
 .split-done {

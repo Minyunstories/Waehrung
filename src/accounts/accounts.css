@@ -1,12 +1,21 @@
 .account-list {
   list-style: none;
   margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--border);
+  padding: 0.25rem 0.75rem;
+  background: var(--field);
+  border-radius: var(--radius);
 }
 
 .account-list li {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.account-list li:last-child {
+  border-bottom: 0;
+}
+
+.account-link {
+  font-weight: 600;
 }
 
 .account-link,
@@ -21,7 +30,12 @@
 }
 
 .account-total {
-  font-weight: 600;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.account-total > span:last-child:not(.negative) {
+  color: var(--text-strong);
 }
 
 .account-list.closed {
@@ -46,7 +60,9 @@
 }
 
 .account-summary strong {
-  font-size: 1.35rem;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .account-actions {
