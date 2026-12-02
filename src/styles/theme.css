@@ -1,0 +1,243 @@
+:root {
+  color-scheme: dark;
+  /* B2: near-neutral anthracite, copper accent, gold for the main action. */
+  --bg: #171615;
+  --surface: #1f1e1c;
+  --surface-2: #292725;
+  --border: #383532;
+  --border-strong: #4a4642;
+  /* Softer than white: less glare over long writing sessions. */
+  --text: #d9d1c6;
+  --text-muted: #a39b92;
+  --accent: #d58d62;
+  --accent-soft: rgba(213, 141, 98, 0.18);
+  --link-line: rgba(213, 141, 98, 0.65);
+  --primary: #d9b26a;
+  --primary-hover: #e4c385;
+  --primary-ink: #1b150c;
+  --danger: #e59a8c;
+  --ok: #8fbf8a;
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-display: 'EB Garamond', Georgia, serif;
+  --font-text: 'Literata', Georgia, serif;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+  border-radius: 999px;
+  padding-inline: 1.1rem;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+button.ghost {
+  border-color: transparent;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+input[type='text'] {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  width: min(420px, 100%);
+  display: grid;
+  gap: 1rem;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Budget additions */
+
+input[type='password'],
+input[type='date'],
+input:not([type]),
+select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  width: 100%;
+  min-height: 44px;
+}
+
+input[type='text'] {
+  min-height: 44px;
+}
+
+select {
+  appearance: auto;
+}
+
+input[type='date'] {
+  color-scheme: dark;
+}
+
+button {
+  min-height: 40px;
+}
+
+.small {
+  font-size: 13px;
+}
+
+.negative {
+  color: var(--danger);
+}
+
+.status-error {
+  color: var(--danger);
+  margin: 0;
+  font-size: 14px;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.check-field input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.dialog-actions.wrap {
+  flex-wrap: wrap;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.empty {
+  padding: 2rem 0;
+  text-align: center;
+}

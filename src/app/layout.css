@@ -1,0 +1,162 @@
+.layout {
+  min-height: 100%;
+}
+
+.nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.nav a {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 0.5rem 0 0.45rem;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.nav a.active {
+  color: var(--primary);
+}
+
+.nav .brand {
+  display: none;
+}
+
+/* On the phone the sync dot sits in the top right corner. */
+.nav .sync-status {
+  position: fixed;
+  top: calc(0.6rem + env(safe-area-inset-top));
+  right: 0.6rem;
+  display: flex;
+  padding: 0.5rem;
+}
+
+.nav .sync-status .sync-label {
+  display: none;
+}
+
+.main {
+  padding: 0.75rem 1rem calc(6rem + env(safe-area-inset-bottom));
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  z-index: 25;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 2.5rem 1rem 0;
+}
+
+.page-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back-link {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: -0.5rem;
+}
+
+.section-title {
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin: 1.5rem 0 0.5rem;
+}
+
+@media (min-width: 800px) {
+  .nav {
+    top: 0;
+    right: auto;
+    width: 200px;
+    grid-template-columns: none;
+    align-content: start;
+    gap: 0.25rem;
+    padding: 1.25rem 0.75rem;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+  }
+
+  .nav .brand {
+    display: block;
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 0 0.6rem 1rem;
+  }
+
+  .nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.55rem 0.6rem;
+    border-radius: 8px;
+    font-size: 15px;
+  }
+
+  .nav a.active {
+    background: var(--accent-soft);
+  }
+
+  .nav .sync-status {
+    position: static;
+    margin-top: 1rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .nav .sync-status .sync-label {
+    display: inline;
+  }
+
+  .main {
+    margin-left: 200px;
+    padding: 1.5rem 2rem 6rem;
+    max-width: none;
+  }
+
+  .main > .page {
+    max-width: 860px;
+  }
+
+  .fab {
+    bottom: 2rem;
+    right: 2rem;
+  }
+
+  .page-head {
+    margin-right: 0;
+  }
+}

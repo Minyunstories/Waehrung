@@ -1,0 +1,110 @@
+.sheet {
+  gap: 0.85rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-direction: row-reverse;
+}
+
+.sheet-actions .primary {
+  min-width: 8rem;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.segmented button {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.4rem 0.2rem;
+  font-size: 14px;
+}
+
+.segmented button.active {
+  background: var(--surface-2);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.amount-input {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 0.8rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-input:focus-within {
+  border-color: var(--accent);
+}
+
+.amount-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  font-weight: inherit;
+  padding: 0.5rem 0;
+  outline: none;
+}
+
+.amount-input.expense > span:first-child {
+  color: var(--danger);
+}
+
+.amount-input.income > span:first-child {
+  color: var(--ok);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: -0.4rem;
+}
+
+.chip {
+  min-height: 34px;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 14px;
+  background: var(--surface-2);
+}
+
+/* On the phone the form fills the screen from the bottom, like a sheet. */
+@media (max-width: 599px) {
+  .sheet-backdrop {
+    padding: 0;
+    align-items: end;
+  }
+
+  .sheet {
+    width: 100%;
+    max-height: 100dvh;
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+}

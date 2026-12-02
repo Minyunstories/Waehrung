@@ -1,0 +1,150 @@
+import { beforeEach, expect, test } from 'vitest'
+import { clearAll, getRecord, listAll, listLive } from './db'
+import { mergeIncoming } from './db'
+import {
+  accountBalances, confirmReconciled, repairTransfers, addCategory, addGroup, assign, createAccount, deleteCategory, deleteTransaction, moveMoney,
+  payeeSuggestions, reconcile, saveTransaction, seedStarter, type TransactionDraft,
+} from './records'
+import { READY } from '../model/types'
+
+beforeEach(async () => {
+  await clearAll()
+})
+
+const draft = (accountId: string, amount: number, extra: Partial<TransactionDraft> = {}): TransactionDraft => ({
+  accountId, date: '2026-12-02', amount, payee: 'Bäcker', categoryId: 'food', memo: '', cleared: 'open', ...extra,
+})
+
+test('a new account starts with an opening balance that waits to be assigned', async () => {
+  const id = await createAccount('Girokonto', 150000, '2026-12-01')
+  const [opening] = await listLive('transactions')
+  expect(opening).toMatchObject({ accountId: id, amount: 150000, categoryId: READY, payee: 'Anfangssaldo', cleared: 'cleared' })
+  expect((await accountBalances()).get(id)).toEqual({ cleared: 150000, total: 150000 })
+})
+
+test('a new account with 0 € has no opening transaction', async () => {
+  await createAccount('Bargeld', 0, '2026-12-01')
+  expect(await listAll('transactions')).toEqual([])
+})
+
+test('starter categories are created once', async () => {
+  await seedStarter()
+  const groups = await listLive('groups')
+  const categories = await listLive('categories')
+  expect(groups.map((g) => g.name)).toContain('Fixkosten')
+  expect(categories.map((c) => c.name)).toContain('Lebensmittel')
+  await seedStarter()
+  expect(await listLive('categories')).toHaveLength(categories.length)
+})
+
+test('a transfer writes both halves and keeps them in step', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const cash = await createAccount('Bargeld', 0, '2026-12-01')
+  const id = await saveTransaction(draft(giro, -5000, { transferAccountId: cash, categoryId: 'food' }))
+  let all = await listLive('transactions')
+  expect(all).toHaveLength(2)
+  const mine = all.find((t) => t.id === id)!
+  const mirror = all.find((t) => t.id !== id)!
+  expect(mine.categoryId).toBeNull()
+  expect(mirror).toMatchObject({ accountId: cash, amount: 5000, transferAccountId: giro, transferId: mine.transferId, categoryId: null })
+
+  await saveTransaction({ ...mine, amount: -7000, date: '2026-12-05' })
+  all = await listLive('transactions')
+  expect(all).toHaveLength(2)
+  expect(all.find((t) => t.id === mirror.id)).toMatchObject({ amount: 7000, date: '2026-12-05' })
+
+  await deleteTransaction(mirror.id)
+  expect(await listLive('transactions')).toEqual([])
+})
+
+test('turning a transfer into a normal expense removes the other half', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const cash = await createAccount('Bargeld', 0, '2026-12-01')
+  const id = await saveTransaction(draft(giro, -5000, { transferAccountId: cash }))
+  const mine = (await getRecord('transactions', id))!
+  await saveTransaction({ ...mine, transferAccountId: undefined, categoryId: 'food' })
+  const all = await listLive('transactions')
+  expect(all).toHaveLength(1)
+  expect(all[0]).toMatchObject({ id, categoryId: 'food' })
+  expect(all[0].transferId).toBeUndefined()
+})
+
+test('assigning and moving money between categories', async () => {
+  await assign('2026-12', 'food', 20000)
+  await moveMoney('2026-12', 'food', 'rent', 5000)
+  expect((await getRecord('assignments', '2026-12:food'))!.amount).toBe(15000)
+  expect((await getRecord('assignments', '2026-12:rent'))!.amount).toBe(5000)
+  await moveMoney('2026-12', READY, 'food', 1000)
+  expect((await getRecord('assignments', '2026-12:food'))!.amount).toBe(16000)
+  await moveMoney('2026-12', 'rent', READY, 5000)
+  expect((await getRecord('assignments', '2026-12:rent'))!.amount).toBe(0)
+})
+
+test('reconcile: matching balance locks cleared transactions, a difference adds exactly one adjustment', async () => {
+  const giro = await createAccount('Giro', 10000, '2026-12-01')
+  await saveTransaction(draft(giro, -2000, { cleared: 'cleared' }))
+  await saveTransaction(draft(giro, -999))
+  await reconcile(giro, 8000, '2026-12-03')
+  let all = await listLive('transactions')
+  expect(all.filter((t) => t.cleared === 'reconciled')).toHaveLength(2)
+  expect(all.filter((t) => t.cleared === 'open')).toHaveLength(1)
+  expect(all).toHaveLength(3)
+
+  await reconcile(giro, 7500, '2026-12-04')
+  all = await listLive('transactions')
+  const adjustment = all.find((t) => t.payee === 'Abgleich')!
+  expect(adjustment).toMatchObject({ amount: -500, categoryId: READY, cleared: 'reconciled', date: '2026-12-04' })
+  expect((await accountBalances()).get(giro)).toEqual({ cleared: 7500, total: 7500 - 999 })
+})
+
+test('payee suggestions bring the category used last', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  await saveTransaction(draft(giro, -100, { payee: 'Rewe', categoryId: 'food', date: '2026-11-01' }))
+  await saveTransaction(draft(giro, -100, { payee: 'Rewe', categoryId: 'drugstore', date: '2026-12-01' }))
+  await saveTransaction(draft(giro, -100, { payee: 'Drogerie', categoryId: 'drugstore' }))
+  const found = await payeeSuggestions('E')
+  expect(found[0]).toEqual({ payee: 'Rewe', categoryId: 'drugstore' })
+  expect(found.map((f) => f.payee)).toEqual(['Rewe', 'Drogerie'])
+})
+
+test('a category with transactions cannot be deleted, an empty one can', async () => {
+  const group = await addGroup('Alltag')
+  const used = await addCategory(group, 'Lebensmittel')
+  const empty = await addCategory(group, 'Leer')
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  await saveTransaction(draft(giro, -100, { categoryId: used }))
+  expect(await deleteCategory(used)).toBe(false)
+  expect(await deleteCategory(empty)).toBe(true)
+  expect((await listLive('categories')).map((c) => c.name)).toEqual(['Lebensmittel'])
+})
+
+test('saving a transaction that another device deleted brings it back', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const id = await saveTransaction(draft(giro, -100))
+  const open = (await getRecord('transactions', id))!
+  await mergeIncoming({ transactions: [{ ...open, deleted: true, updatedAt: '2099-01-01T00:00:00.000Z' }] })
+  await saveTransaction({ ...open, memo: 'geändert' })
+  const saved = (await getRecord('transactions', id))!
+  expect(saved.deleted).toBeUndefined()
+  expect(saved.memo).toBe('geändert')
+})
+
+test('„Ja, stimmt“ only locks; it never books a difference', async () => {
+  const giro = await createAccount('Giro', 10000, '2026-12-01')
+  await saveTransaction(draft(giro, -2000, { cleared: 'cleared' }))
+  await confirmReconciled(giro)
+  const all = await listLive('transactions')
+  expect(all).toHaveLength(2)
+  expect(all.every((t) => t.cleared === 'reconciled')).toBe(true)
+})
+
+test('a transfer half whose partner was deleted elsewhere is deleted too', async () => {
+  const giro = await createAccount('Giro', 0, '2026-12-01')
+  const cash = await createAccount('Bargeld', 0, '2026-12-01')
+  const id = await saveTransaction(draft(giro, -5000, { transferAccountId: cash }))
+  const mirror = (await listLive('transactions')).find((t) => t.id !== id)!
+  await mergeIncoming({ transactions: [{ ...mirror, deleted: true, updatedAt: '2099-01-01T00:00:00.000Z' }] })
+  expect(await repairTransfers()).toBe(1)
+  expect(await listLive('transactions')).toEqual([])
+  expect(await repairTransfers()).toBe(0)
+})

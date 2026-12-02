@@ -1,0 +1,45 @@
+import { useCallback, useState, type ReactNode } from 'react'
+import { NavLink, useMatch } from 'react-router-dom'
+import { TransactionForm } from '../transactions/TransactionForm'
+import { SyncBadge } from '../sync/SyncBadge'
+import { Icon } from '../ui/Icon'
+import { TransactionFormContext, type FormRequest } from './TransactionFormContext'
+import type { BudgetSnapshot } from './useBudget'
+import './layout.css'
+
+export function Layout({ data, children }: { data: BudgetSnapshot; children: ReactNode }) {
+  const [form, setForm] = useState<FormRequest | null>(null)
+  const open = useCallback((request: FormRequest = {}) => setForm(request), [])
+  const inAccount = useMatch('/konten/:id')?.params.id
+  const inSettings = useMatch('/einstellungen')
+
+  return (
+    <TransactionFormContext.Provider value={open}>
+      <div className="layout">
+        <nav className="nav" aria-label="Bereiche">
+          <span className="brand">Budget</span>
+          <NavLink to="/" end>
+            <Icon name="budget" />
+            <span>Budget</span>
+          </NavLink>
+          <NavLink to="/konten">
+            <Icon name="accounts" />
+            <span>Konten</span>
+          </NavLink>
+          <NavLink to="/einstellungen">
+            <Icon name="settings" />
+            <span>Einstellungen</span>
+          </NavLink>
+          <SyncBadge />
+        </nav>
+        <main className="main">{children}</main>
+        {data.accounts.length > 0 && !inSettings && (
+          <button className="fab primary" aria-label="Neue Buchung" onClick={() => open({ accountId: inAccount })}>
+            <Icon name="plus" size={26} />
+          </button>
+        )}
+      </div>
+      {form && <TransactionForm data={data} initial={form.transaction} accountId={form.accountId} onClose={() => setForm(null)} />}
+    </TransactionFormContext.Provider>
+  )
+}

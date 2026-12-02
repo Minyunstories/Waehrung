@@ -1,0 +1,81 @@
+import { expect, test } from 'vitest'
+import { classifyPath, filesToRecords, mergeRecord, recordsToFiles, stableJson, type AllRecords } from './files'
+import { READY, type Transaction } from '../model/types'
+
+const T = '2026-12-01T10:00:00.000Z'
+const tx = (id: string, date: string, extra: Partial<Transaction> = {}): Transaction => ({
+  id, accountId: 'a', date, amount: -500, payee: 'Bäcker', categoryId: 'food', memo: '', cleared: 'open', updatedAt: T, ...extra,
+})
+
+const sample: AllRecords = {
+  accounts: [{ id: 'a', name: 'Giro', order: 0, updatedAt: T }],
+  groups: [{ id: 'g', name: 'Alltag', order: 0, updatedAt: T }],
+  categories: [{ id: 'food', groupId: 'g', name: 'Lebensmittel', order: 0, updatedAt: T }],
+  assignments: [{ id: '2026-12:food', month: '2026-12', categoryId: 'food', amount: 20000, updatedAt: T }],
+  transactions: [tx('t2', '2026-12-03'), tx('t1', '2026-11-30', { categoryId: READY, amount: 100000 }), tx('t3', '2026-12-01', { deleted: true })],
+}
+
+test('records become files and come back unchanged', () => {
+  const files = recordsToFiles(sample)
+  expect([...files.keys()].sort()).toEqual([
+    'budget/accounts.json',
+    'budget/categories.json',
+    'budget/groups.json',
+    'budget/months/2026-12.json',
+    'budget/transactions/2026-11.json',
+    'budget/transactions/2026-12.json',
+  ])
+  const back = filesToRecords(files)
+  expect(back.transactions.map((t) => t.id).sort()).toEqual(['t1', 't2', 't3'])
+  expect(back.accounts).toEqual(sample.accounts)
+  expect(back.transactions.find((t) => t.id === 't3')).toEqual(sample.transactions[2])
+})
+
+test('the same data always gives the same bytes, one record per line', () => {
+  const shuffled: AllRecords = { ...sample, transactions: [...sample.transactions].reverse() }
+  expect(recordsToFiles(shuffled)).toEqual(recordsToFiles(sample))
+  const text = recordsToFiles(sample).get('budget/transactions/2026-12.json')!
+  expect(text.split('\n')).toHaveLength(5)
+  expect(text.endsWith(']\n')).toBe(true)
+  expect(text.indexOf('"t3"')).toBeLessThan(text.indexOf('"t2"'))
+})
+
+test('a transaction moved to another month lives only in the new month file', () => {
+  const moved = recordsToFiles({ ...sample, transactions: [tx('t2', '2027-01-02')] })
+  expect(moved.has('budget/transactions/2026-12.json')).toBe(false)
+  expect(moved.get('budget/transactions/2027-01.json')).toContain('"t2"')
+})
+
+test('merge: newer wins, a tie is decided the same way on every device', () => {
+  const a = tx('t', '2026-12-01', { payee: 'A' })
+  const b = tx('t', '2026-12-01', { payee: 'B' })
+  expect(mergeRecord(a, b)).toBe(mergeRecord(b, a))
+  const newer = { ...a, updatedAt: '2026-12-02T00:00:00.000Z' }
+  expect(mergeRecord(newer, b)).toBe(newer)
+  expect(mergeRecord(b, newer)).toBe(newer)
+  expect(mergeRecord(undefined, b)).toBe(b)
+})
+
+test('unknown fields survive the round trip; broken files and records are skipped', () => {
+  const future = { ...sample.accounts[0], colour: 'blue' }
+  const files = recordsToFiles({ ...sample, accounts: [future] })
+  expect(filesToRecords(files).accounts[0]).toEqual(future)
+  const broken = new Map([
+    ['budget/accounts.json', 'not json'],
+    ['budget/groups.json', '[{"name":"no id"}]'],
+  ])
+  const read = filesToRecords(broken)
+  expect(read.accounts).toEqual([])
+  expect(read.groups).toEqual([])
+  expect(read.unreadable).toEqual(['budget/accounts.json'])
+})
+
+test('only budget files take part', () => {
+  expect(classifyPath('budget/accounts.json')).toBe(true)
+  expect(classifyPath('budget/transactions/2026-12.json')).toBe(true)
+  expect(classifyPath('budget/months/2026-12.json')).toBe(true)
+  expect(classifyPath('README.md')).toBe(false)
+  expect(classifyPath('budget/.minyunbudget.json')).toBe(false)
+  expect(classifyPath('budget/transactions/notes.json')).toBe(false)
+  expect(stableJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}')
+})

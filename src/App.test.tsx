@@ -1,0 +1,188 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HashRouter } from 'react-router-dom'
+import { beforeEach, expect, test } from 'vitest'
+import { AppRoutes } from './App'
+import { thisMonth, today } from './lib/months'
+import { clearAll, getRecord, listLive } from './storage/db'
+import { addCategory, addGroup, createAccount, saveTransaction } from './storage/records'
+
+function renderApp(path = '/') {
+  window.location.hash = path
+  return render(
+    <HashRouter>
+      <AppRoutes />
+    </HashRouter>,
+  )
+}
+
+beforeEach(async () => {
+  await clearAll()
+  localStorage.clear()
+  sessionStorage.clear()
+})
+
+async function setUp() {
+  const group = await addGroup('Alltag')
+  const food = await addCategory(group, 'Lebensmittel')
+  const fun = await addCategory(group, 'Ausgehen')
+  const giro = await createAccount('Girokonto', 100000, today())
+  return { food, fun, giro }
+}
+
+test('first start: a new account with starter categories', async () => {
+  const user = userEvent.setup()
+  renderApp()
+  await user.click(await screen.findByRole('button', { name: 'Neu anfangen' }))
+  await user.type(screen.getByLabelText('Name'), 'Girokonto')
+  await user.type(screen.getByLabelText('Kontostand heute'), '1.250,00')
+  await user.click(screen.getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByText('1.250,00 €')).toBeInTheDocument()
+  expect(await screen.findByText('Zu verteilen')).toBeInTheDocument()
+  expect(await screen.findByText('Lebensmittel')).toBeInTheDocument()
+})
+
+test('quick add: amount, earlier payee brings its category, saved as expense', async () => {
+  const user = userEvent.setup()
+  const { food, giro } = await setUp()
+  await saveTransaction({ accountId: giro, date: '2026-01-05', amount: -500, payee: 'Rewe', categoryId: food, memo: '', cleared: 'open' })
+  renderApp()
+  await user.click(await screen.findByRole('button', { name: 'Neue Buchung' }))
+  const dialog = screen.getByRole('dialog', { name: 'Neue Buchung' })
+  expect(within(dialog).getByLabelText('Betrag')).toHaveFocus()
+  await user.keyboard('12,34')
+  await user.type(within(dialog).getByLabelText('Empfänger'), 'Re')
+  await user.click(await within(dialog).findByRole('button', { name: 'Rewe' }))
+  expect(within(dialog).getByLabelText('Kategorie')).toHaveValue(food)
+  await user.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const saved = (await listLive('transactions')).find((t) => t.amount === -1234)!
+  expect(saved).toMatchObject({ payee: 'Rewe', categoryId: food, accountId: giro, date: today(), cleared: 'open' })
+})
+
+test('a wrong amount is not saved', async () => {
+  const user = userEvent.setup()
+  await setUp()
+  renderApp()
+  await user.click(await screen.findByRole('button', { name: 'Neue Buchung' }))
+  await user.keyboard('abc')
+  await user.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Bitte einen Betrag eingeben')
+  expect(await listLive('transactions')).toHaveLength(1)
+})
+
+test('assigning money in the budget lowers „Zu verteilen“', async () => {
+  const user = userEvent.setup()
+  const { food } = await setUp()
+  renderApp()
+  const input = await screen.findByLabelText('Zugewiesen für Lebensmittel')
+  await user.click(input)
+  await user.keyboard('250{Enter}')
+  await waitFor(async () => expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(25000))
+  expect(await screen.findByText('750,00 €')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Verfügbar in Lebensmittel: 250,00 €' })).toBeInTheDocument()
+})
+
+test('moving money from one category to another', async () => {
+  const user = userEvent.setup()
+  const { food, fun } = await setUp()
+  renderApp()
+  const input = await screen.findByLabelText('Zugewiesen für Lebensmittel')
+  await user.click(input)
+  await user.keyboard('100{Enter}')
+  await user.click(await screen.findByRole('button', { name: 'Verfügbar in Lebensmittel: 100,00 €' }))
+  const dialog = screen.getByRole('dialog', { name: 'Geld verschieben' })
+  await user.clear(within(dialog).getByLabelText('Betrag'))
+  await user.type(within(dialog).getByLabelText('Betrag'), '40')
+  await user.selectOptions(within(dialog).getByLabelText('Nach'), fun)
+  await user.click(within(dialog).getByRole('button', { name: 'Verschieben' }))
+  await waitFor(async () => expect((await getRecord('assignments', `${thisMonth()}:${fun}`))?.amount).toBe(4000))
+  expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(6000)
+})
+
+test('reconciling with a different bank balance adds one adjustment', async () => {
+  const user = userEvent.setup()
+  const { giro } = await setUp()
+  renderApp(`/konten/${giro}`)
+  await user.click(await screen.findByRole('button', { name: 'Abgleichen' }))
+  await user.click(screen.getByRole('button', { name: 'Nein' }))
+  const dialog = screen.getByRole('dialog', { name: 'Konto abgleichen' })
+  const field = within(dialog).getByLabelText('Kontostand laut Bank')
+  await user.clear(field)
+  await user.type(field, '990')
+  expect(within(dialog).getByText('−10,00 €')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Abgleichen' }))
+  await waitFor(async () => expect((await listLive('transactions')).find((t) => t.payee === 'Abgleich')?.amount).toBe(-1000))
+  expect(await screen.findAllByLabelText('Abgeglichen')).toHaveLength(2)
+})
+
+test('ticking a transaction as cleared', async () => {
+  const user = userEvent.setup()
+  const { food, giro } = await setUp()
+  const id = await saveTransaction({ accountId: giro, date: today(), amount: -500, payee: 'Bäcker', categoryId: food, memo: '', cleared: 'open' })
+  renderApp(`/konten/${giro}`)
+  await user.click(await screen.findByRole('button', { name: 'Offen, antippen zum Bestätigen' }))
+  await waitFor(async () => expect((await getRecord('transactions', id))?.cleared).toBe('cleared'))
+})
+
+test('editing keeps the sign: a refund stays income, a negative opening balance stays negative', async () => {
+  const user = userEvent.setup()
+  const { food } = await setUp()
+  const card = await createAccount('Kreditkarte', -50000, today())
+  const refund = await saveTransaction({ accountId: card, date: today(), amount: 500, payee: 'Rückgabe', categoryId: food, memo: '', cleared: 'open' })
+  renderApp(`/konten/${card}`)
+  for (const title of ['Anfangssaldo', 'Rückgabe']) {
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${title}`) }))
+    const dialog = screen.getByRole('dialog', { name: 'Buchung bearbeiten' })
+    await user.type(within(dialog).getByLabelText('Notiz'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  const all = await listLive('transactions')
+  expect(all.find((t) => t.payee === 'Anfangssaldo' && t.accountId === card)?.amount).toBe(-50000)
+  expect((await getRecord('transactions', refund))?.amount).toBe(500)
+})
+
+test('editing the receiving half of a transfer keeps its direction', async () => {
+  const user = userEvent.setup()
+  const { giro } = await setUp()
+  const cash = await createAccount('Bargeld', 0, today())
+  await saveTransaction({ accountId: giro, date: today(), amount: -1000, payee: '', categoryId: null, memo: '', cleared: 'open', transferAccountId: cash })
+  renderApp(`/konten/${cash}`)
+  await user.click(await screen.findByRole('button', { name: /^Umbuchung von Girokonto/ }))
+  const dialog = screen.getByRole('dialog', { name: 'Buchung bearbeiten' })
+  expect(within(dialog).getByLabelText('Von Konto')).toHaveValue(giro)
+  expect(within(dialog).getByLabelText('Nach Konto')).toHaveValue(cash)
+  await user.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const all = await listLive('transactions')
+  expect(all.find((t) => t.accountId === cash && t.transferId)?.amount).toBe(1000)
+  expect(all.find((t) => t.accountId === giro && t.transferId)?.amount).toBe(-1000)
+})
+
+test('an expense needs a category', async () => {
+  const user = userEvent.setup()
+  await setUp()
+  renderApp()
+  await user.click(await screen.findByRole('button', { name: 'Neue Buchung' }))
+  await user.keyboard('5')
+  await user.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Bitte eine Kategorie wählen')
+})
+
+test('leaving the assign field untouched does not write the old value back', async () => {
+  const user = userEvent.setup()
+  const { food } = await setUp()
+  renderApp()
+  const input = await screen.findByLabelText('Zugewiesen für Lebensmittel')
+  await user.click(input)
+  // Meanwhile another device assigned money.
+  const { mergeIncoming } = await import('./storage/db')
+  await mergeIncoming({ assignments: [{ id: `${thisMonth()}:${food}`, month: thisMonth(), categoryId: food, amount: 7700, updatedAt: '2099-01-01T00:00:00.000Z' }] })
+  window.dispatchEvent(new Event('mb:synced'))
+  await screen.findByRole('button', { name: 'Verfügbar in Lebensmittel: 77,00 €' })
+  await user.tab()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(7700)
+  expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.updatedAt).toBe('2099-01-01T00:00:00.000Z')
+})
