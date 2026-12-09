@@ -146,8 +146,7 @@ test('reconciling with a different bank balance adds one adjustment', async () =
   const user = userEvent.setup()
   const { giro } = await setUp()
   renderApp(`/konten/${giro}`)
-  await user.click(await screen.findByRole('button', { name: 'Abgleichen' }))
-  await user.click(screen.getByRole('button', { name: 'Nein' }))
+  await user.click(await screen.findByRole('button', { name: 'Bank zeigt anderen Betrag' }))
   const dialog = screen.getByRole('dialog', { name: 'Konto abgleichen' })
   const field = within(dialog).getByLabelText('Kontostand laut Bank')
   await user.clear(field)
@@ -156,6 +155,29 @@ test('reconciling with a different bank balance adds one adjustment', async () =
   await user.click(within(dialog).getByRole('button', { name: 'Abgleichen' }))
   await waitFor(async () => expect((await listLive('transactions')).find((t) => t.payee === 'Abgleich')?.amount).toBe(-1000))
   expect(await screen.findAllByLabelText('Abgeglichen')).toHaveLength(2)
+})
+
+test('„Mit Konto abgeglichen“ locks the confirmed ones in one tap and notes the day', async () => {
+  const user = userEvent.setup()
+  const { giro } = await setUp()
+  renderApp(`/konten/${giro}`)
+  expect(await screen.findByText('Noch nie abgeglichen')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Mit Konto abgeglichen' }))
+  expect(await screen.findByText('✓ Abgeglichen mit 1.000,00 €')).toBeInTheDocument()
+  await waitFor(async () => expect((await listLive('transactions')).every((t) => t.cleared === 'reconciled')).toBe(true))
+  expect((await getRecord('accounts', giro))?.reconciledAt).toBe(today())
+})
+
+test('a booking dated later waits under „In Zukunft“ and does not count in the balance yet', async () => {
+  const { food, giro } = await setUp()
+  const later = new Date()
+  later.setDate(later.getDate() + 3)
+  await saveTransaction({ accountId: giro, date: today(later), amount: -2500, payee: 'Konzert', categoryId: food, memo: '', cleared: 'open' })
+  renderApp(`/konten/${giro}`)
+  const upcoming = await screen.findByRole('region', { name: 'In Zukunft' })
+  expect(within(upcoming).getByRole('button', { name: /Konzert/ })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Aktuell' })).queryByRole('button', { name: /Konzert/ })).not.toBeInTheDocument()
+  expect(screen.getAllByText('1.000,00 €').length).toBeGreaterThan(0)
 })
 
 test('ticking a transaction as cleared', async () => {
@@ -270,8 +292,11 @@ test('a monthly rent: added under Buchungen, entered right away, listed there, a
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await waitFor(async () => expect((await listLive('transactions')).find((t) => t.payee === 'Vermieter')).toMatchObject({ accountId: giro, amount: -85000, date: today(), cleared: 'open' }))
 
-  expect(await screen.findByRole('button', { name: /Vermieter.*Fixkosten|Vermieter.*Miete/ })).toBeInTheDocument()
-  await user.click(await screen.findByRole('button', { name: /Vermieter.*Jeden Monat/ }))
+  const ledger = await screen.findByRole('region', { name: 'Aktuell' })
+  expect(await within(ledger).findByRole('button', { name: /Vermieter.*Miete/ })).toBeInTheDocument()
+  // The next date waits above the ledger, under „In Zukunft“.
+  const upcoming = await screen.findByRole('region', { name: 'In Zukunft' })
+  await user.click(within(upcoming).getByRole('button', { name: /Vermieter.*Jeden Monat/ }))
   const edit = screen.getByRole('dialog', { name: 'Wiederholung bearbeiten' })
   await user.click(within(edit).getByRole('button', { name: 'Beenden' }))
   await user.click(within(edit).getByRole('button', { name: 'Wirklich beenden' }))
@@ -283,7 +308,7 @@ test('on the phone the app opens with the entry form and shows no budget numbers
   const user = userEvent.setup()
   const { food } = await setUp()
   const original = window.matchMedia
-  window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never
+  window.matchMedia = ((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {} })) as never
   try {
     renderApp()
     const form = await screen.findByRole('form', { name: 'Eintragen' })

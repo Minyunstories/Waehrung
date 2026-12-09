@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { formatAmount } from '../lib/money'
+import { today } from '../lib/months'
 import { NewAccountDialog } from './NewAccountDialog'
 import { balancesOf } from './balances'
 import './accounts.css'
 
 export function AccountsPage({ data }: { data: BudgetSnapshot }) {
   const [adding, setAdding] = useState(false)
-  const balances = useMemo(() => balancesOf(data), [data])
+  const now = today()
+  const balances = useMemo(() => balancesOf(data, now), [data, now])
   const open = data.accounts.filter((a) => !a.closed)
   const closed = data.accounts.filter((a) => a.closed)
   const total = open.reduce((sum, a) => sum + (balances.get(a.id)?.total ?? 0), 0)

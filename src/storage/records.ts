@@ -1,3 +1,4 @@
+import { today } from '../lib/months'
 import { computeMonth, type CategoryMonth } from '../model/budget'
 import { categoryStatus, sortCategories } from '../model/goals'
 import { dueInMonth, nextBills } from '../schedules/dates'
@@ -156,13 +157,18 @@ export async function reconcile(accountId: string, actual: number, date: string)
       id: newId(), accountId, date, amount: actual - cleared, payee: 'Abgleich', categoryId: READY, memo: '', cleared: 'reconciled', updatedAt: '',
     })
   }
-  await putMany({ transactions: changes })
+  await putMany({ transactions: changes, accounts: await stampReconciled(accountId, date) })
 }
 
-/** „Ja, stimmt“: the bank shows the confirmed balance. Only locks; never books a difference. */
-export async function confirmReconciled(accountId: string): Promise<void> {
+/** „Mit Konto abgeglichen“: the bank shows the confirmed balance. Only locks; never books a difference. */
+export async function confirmReconciled(accountId: string, date: string): Promise<void> {
   const cleared = (await listLive('transactions')).filter((t) => t.accountId === accountId && t.cleared === 'cleared')
-  await putMany({ transactions: cleared.map((t) => ({ ...t, cleared: 'reconciled' as const })) })
+  await putMany({ transactions: cleared.map((t) => ({ ...t, cleared: 'reconciled' as const })), accounts: await stampReconciled(accountId, date) })
+}
+
+async function stampReconciled(accountId: string, date: string): Promise<Account[]> {
+  const account = await getRecord('accounts', accountId)
+  return account && !account.deleted ? [{ ...account, reconciledAt: date }] : []
 }
 
 /**
@@ -273,7 +279,7 @@ async function assignInTableOrder(
     listAll('transactions'),
     listLive('schedules'),
   ])
-  const summary = computeMonth({ categories, assignments, transactions }, month)
+  const summary = computeMonth({ categories, assignments, transactions, asOf: today() }, month)
   const bills = dueInMonth(schedules, month)
   let left = summary.readyToAssign
   let total = 0

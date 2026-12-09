@@ -76,3 +76,15 @@ test('a split transaction counts in each of its categories', () => {
   expect(dec.readyToAssign).toBe(9000)
   expect(dec.rows.has(SPLIT)).toBe(false)
 })
+
+test('with asOf, transactions dated later do not count yet (income and spending)', () => {
+  const data = {
+    categories: [food],
+    assignments: [],
+    transactions: [tx('2026-12-01', 50000, READY), tx('2026-12-09', -1000, 'food'), tx('2026-12-20', -3000, 'food'), tx('2026-12-24', 9000, READY)],
+  }
+  const dec = computeMonth({ ...data, asOf: '2026-12-09' }, '2026-12')
+  expect(dec.rows.get('food')).toEqual({ assigned: 0, activity: -1000, available: -1000 })
+  expect(dec.readyToAssign).toBe(50000)
+  expect(computeMonth({ ...data, asOf: '2026-12-24' }, '2026-12').rows.get('food')?.activity).toBe(-4000)
+})

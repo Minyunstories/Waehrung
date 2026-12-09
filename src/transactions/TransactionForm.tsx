@@ -32,12 +32,16 @@ interface Props {
   onClose: () => void
   /** Shown as a page of its own (phone start page) instead of a dialog. */
   inline?: boolean
-  /** Called after saving, with a short description of what was saved. */
-  onSaved?: (summary: string) => void
+  /** Called after saving, with a short description of what was saved, its date and account. */
+  onSaved?: (summary: string, saved: { date: string; accountId: string }) => void
+  /** Date of a new transaction (default today). */
+  date?: string
+  /** Inline, but with all fields open (the side bar on a wide screen). */
+  showAll?: boolean
 }
 
 /** Adding or changing a transaction. Built for speed: amount first, the rest is mostly prefilled. */
-export function TransactionForm({ data, initial: given, accountId, repeat: repeating, onClose, inline, onSaved }: Props) {
+export function TransactionForm({ data, initial: given, accountId, repeat: repeating, onClose, inline, onSaved, date: startDate, showAll }: Props) {
   // A transfer is always edited from the side the money leaves, so its direction stays.
   const initial =
     given?.transferId && given.amount > 0 ? (data.transactions.find((t) => t.transferId === given.transferId && t.id !== given.id) ?? given) : given
@@ -55,13 +59,13 @@ export function TransactionForm({ data, initial: given, accountId, repeat: repea
   )
   const [account, setAccount] = useState(firstAccount)
   const [target, setTarget] = useState(initial?.transferAccountId ?? accounts.find((a) => a.id !== firstAccount)?.id ?? '')
-  const [date, setDate] = useState(initial?.date ?? today())
+  const [date, setDate] = useState(initial?.date ?? startDate ?? today())
   const [memo, setMemo] = useState(initial?.memo ?? '')
   const [cleared, setCleared] = useState(initial ? initial.cleared !== 'open' : false)
   const [error, setError] = useState<string | null>(null)
   const [repeat, setRepeat] = useState<Rhythm | ''>(repeating && !given ? 'month' : '')
   /** On the entry page the rarely needed fields wait behind a button. */
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(!!showAll)
   const [until, setUntil] = useState('')
   const [suggestions, setSuggestions] = useState<PayeeSuggestion[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -163,7 +167,7 @@ export function TransactionForm({ data, initial: given, accountId, repeat: repea
       // Only a convenience.
     }
     const who = kind === 'transfer' ? `Umbuchung nach ${accounts.find((a) => a.id === target)?.name ?? ''}`.trim() : payee.trim()
-    onSaved?.(`${formatAmount(signed)}${who ? ` · ${who}` : ''}${repeat ? ` · ${RHYTHM_LABEL[repeat]}` : ''}`)
+    onSaved?.(`${formatAmount(signed)}${who ? ` · ${who}` : ''}${repeat ? ` · ${RHYTHM_LABEL[repeat]}` : ''}`, { date, accountId: account })
     onClose()
   }
 

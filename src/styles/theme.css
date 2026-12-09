@@ -226,6 +226,11 @@ button {
   align-items: end;
 }
 
+/* A row with one field left (e.g. „Wiederholen“ without „Bis“) uses the whole width. */
+.field-row > :only-child {
+  grid-column: 1 / -1;
+}
+
 .check-field {
   display: flex;
   align-items: center;

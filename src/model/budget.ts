@@ -18,6 +18,8 @@ export interface BudgetData {
   categories: Category[]
   assignments: Assignment[]
   transactions: Transaction[]
+  /** Today (YYYY-MM-DD): transactions dated later do not count yet; they are still to come, like in YNAB. */
+  asOf?: string
 }
 
 /** The budget of one month. Deleted records are ignored. */
@@ -40,7 +42,7 @@ export function computeMonth(data: BudgetData, month: string): MonthSummary {
   }
   let income = 0
   for (const t of data.transactions) {
-    if (t.deleted) continue
+    if (t.deleted || (data.asOf && t.date > data.asOf)) continue
     const m = monthOf(t.date)
     for (const part of partsOf(t)) {
       if (part.categoryId === READY) {

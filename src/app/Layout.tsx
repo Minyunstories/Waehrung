@@ -3,6 +3,8 @@ import { NavLink, useMatch } from 'react-router-dom'
 import { TransactionForm } from '../transactions/TransactionForm'
 import { SyncBadge } from '../sync/SyncBadge'
 import { Icon } from '../ui/Icon'
+import { SideEntry } from '../transactions/SideEntry'
+import { useIsWide } from './useIsPhone'
 import { TransactionFormContext, type FormRequest } from './TransactionFormContext'
 import type { BudgetSnapshot } from './useBudget'
 import './layout.css'
@@ -13,6 +15,8 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
   const inAccount = useMatch('/konten/:id')?.params.id
   const inSettings = useMatch('/einstellungen')
   const onEntry = useMatch('/')
+  const wide = useIsWide()
+  const side = wide && data.accounts.length > 0
 
   return (
     <TransactionFormContext.Provider value={open}>
@@ -41,8 +45,9 @@ export function Layout({ data, children }: { data: BudgetSnapshot; children: Rea
           </NavLink>
           <SyncBadge />
         </nav>
-        <main className="main">{children}</main>
-        {data.accounts.length > 0 && !inSettings && !onEntry && (
+        <main className={side ? 'main with-side' : 'main'}>{children}</main>
+        {side && <SideEntry data={data} accountId={inAccount} />}
+        {data.accounts.length > 0 && !inSettings && !onEntry && !side && (
           <button className="fab primary" aria-label="Neue Buchung" onClick={() => open({ accountId: inAccount })}>
             <Icon name="plus" size={26} />
           </button>

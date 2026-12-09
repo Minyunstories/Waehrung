@@ -130,13 +130,14 @@ test('saving a transaction that another device deleted brings it back', async ()
   expect(saved.memo).toBe('geändert')
 })
 
-test('„Ja, stimmt“ only locks; it never books a difference', async () => {
+test('„Mit Konto abgeglichen“ only locks and notes the date; it never books a difference', async () => {
   const giro = await createAccount('Giro', 10000, '2026-12-01')
   await saveTransaction(draft(giro, -2000, { cleared: 'cleared' }))
-  await confirmReconciled(giro)
+  await confirmReconciled(giro, '2026-12-09')
   const all = await listLive('transactions')
   expect(all).toHaveLength(2)
   expect(all.every((t) => t.cleared === 'reconciled')).toBe(true)
+  expect((await getRecord('accounts', giro))!.reconciledAt).toBe('2026-12-09')
 })
 
 test('a transfer half whose partner was deleted elsewhere is deleted too', async () => {

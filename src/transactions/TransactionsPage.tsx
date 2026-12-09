@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useTransactionForm } from '../app/TransactionFormContext'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { SchedulesSection } from '../settings/SchedulesSection'
-import { describeTransaction, newestFirst, TransactionList } from './TransactionList'
+import { today } from '../lib/months'
+import { describeTransaction, Ledger, newestFirst } from './TransactionList'
 import '../settings/settings.css'
 import './transactions.css'
 
@@ -30,6 +31,8 @@ export function TransactionsPage({ data }: { data: BudgetSnapshot }) {
       })
       .sort(newestFirst)
   }, [data, query, accountId])
+  const now = today()
+  const current = matching.filter((t) => t.date <= now).length
 
   return (
     <div className="page transactions-page">
@@ -49,14 +52,18 @@ export function TransactionsPage({ data }: { data: BudgetSnapshot }) {
           </select>
         )}
       </div>
-      {matching.length === 0 ? (
-        <p className="muted empty">{data.transactions.length === 0 ? 'Noch keine Buchungen.' : 'Nichts gefunden.'}</p>
-      ) : (
-        <TransactionList data={data} transactions={matching.slice(0, shown)} withAccount={!accountId} />
-      )}
-      {matching.length > shown && (
+      <Ledger
+        data={data}
+        transactions={matching}
+        withAccount={!accountId}
+        accountId={accountId || undefined}
+        withoutSchedules={query.trim() !== ''}
+        limit={shown}
+        empty={data.transactions.length === 0 ? 'Noch keine Buchungen.' : 'Nichts gefunden.'}
+      />
+      {current > shown && (
         <button className="ghost more-tx" onClick={() => setShown(shown + PAGE)}>
-          Ältere anzeigen ({matching.length - shown})
+          Ältere anzeigen ({current - shown})
         </button>
       )}
 

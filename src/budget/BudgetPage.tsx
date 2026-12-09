@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { BudgetSnapshot } from '../app/useBudget'
 import '../reports/report.css'
 import { formatAmount } from '../lib/money'
-import { addMonths, MONTH_NAMES, monthLabel, thisMonth } from '../lib/months'
+import { addMonths, MONTH_NAMES, monthLabel, thisMonth, today } from '../lib/months'
 import { computeMonth } from '../model/budget'
 import { categoryStatus, nextDue, sortCategories, type GoalStatus } from '../model/goals'
 import { dueInMonth, nextBills } from '../schedules/dates'
@@ -100,7 +100,8 @@ export function BudgetPage({ data }: { data: BudgetSnapshot }) {
       }
       return next
     })
-  const summary = useMemo(() => computeMonth(data, month), [data, month])
+  const now = today()
+  const summary = useMemo(() => computeMonth({ ...data, asOf: now }, month), [data, month, now])
   const goals = useMemo(() => {
     const result = new Map<string, GoalStatus>()
     const bills = dueInMonth(data.schedules, month)

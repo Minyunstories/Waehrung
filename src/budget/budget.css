@@ -112,16 +112,30 @@
   border-bottom: 0;
 }
 
+/* The group heading: a band across the top of its card, clearly above its categories. */
 .group-row {
-  min-height: 40px;
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--text-soft);
-  border-bottom: 0;
+  min-height: 44px;
+  margin: -0.25rem -0.75rem 0.15rem -1rem;
+  padding: 0 0.75rem 0 1rem;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+  color: var(--text-strong);
+  background: var(--surface-2);
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 2px solid var(--accent-line) !important;
+}
+
+.group-row .group-name {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 13.5px;
 }
 
 .group-total {
   padding-right: 0.6rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .category-name {
@@ -204,6 +218,17 @@
 
   .budget-group {
     padding: 0.15rem 0.5rem 0.3rem 0.85rem;
+  }
+
+  .group-row {
+    margin: -0.15rem -0.5rem 0.15rem -0.85rem;
+    padding: 0 0.5rem 0 0.85rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* The total gets the room of the empty „Zugewiesen“ cell. */
+  .group-row > span:nth-child(2) {
+    display: none;
   }
 
   .budget-headings {

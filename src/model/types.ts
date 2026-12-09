@@ -10,6 +10,8 @@ export interface Account extends Base {
   name: string
   order: number
   closed?: boolean
+  /** YYYY-MM-DD of the last reconciliation with the bank. */
+  reconciledAt?: string
 }
 
 export interface CategoryGroup extends Base {
