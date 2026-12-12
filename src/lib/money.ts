@@ -51,3 +51,22 @@ export function formatAmount(cents: number): string {
 export function formatPlain(cents: number): string {
   return `${cents < 0 ? '-' : ''}${digits(cents, false)}`
 }
+
+/**
+ * An amount or a little sum, as typed into the budget: „75“, „50+25“, „80-12,50“.
+ * Starting with + or − changes the current amount (base) instead of replacing it:
+ * „+25“ on 50,00 € gives 75,00 €. To set a negative amount outright, write „0-25“.
+ */
+export function parseAmountExpression(input: string, base: number): number | null {
+  const text = input.replace(/[\s€]/g, '').replace(/[−–]/g, '-')
+  if (text === '') return null
+  const terms = text.match(/[+-]?[^+-]+/g)
+  if (!terms || terms.join('') !== text) return null
+  let total = /^[+-]/.test(text) ? base : 0
+  for (const term of terms) {
+    const cents = parseAmount(term)
+    if (cents === null) return null
+    total += cents
+  }
+  return Number.isSafeInteger(total) ? total || 0 : null
+}

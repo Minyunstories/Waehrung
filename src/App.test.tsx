@@ -125,6 +125,22 @@ test('assigning money in the budget lowers „Zu verteilen“', async () => {
   expect(screen.getByRole('button', { name: 'Verfügbar in Lebensmittel: 250,00 €' })).toBeInTheDocument()
 })
 
+test('typing +25 or -10 into the assign field changes the amount', async () => {
+  const user = userEvent.setup()
+  const { food } = await setUp()
+  renderApp()
+  const input = await screen.findByLabelText('Zugewiesen für Lebensmittel')
+  await user.click(input)
+  await user.keyboard('50{Enter}')
+  await waitFor(async () => expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(5000))
+  await user.click(input)
+  await user.keyboard('+25{Enter}')
+  await waitFor(async () => expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(7500))
+  await user.click(input)
+  await user.keyboard('-10{Enter}')
+  await waitFor(async () => expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(6500))
+})
+
 test('moving money from one category to another', async () => {
   const user = userEvent.setup()
   const { food, fun } = await setUp()

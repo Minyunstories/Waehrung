@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatAmount, formatPlain, parseAmount } from '../lib/money'
+import { formatAmount, formatPlain, parseAmountExpression } from '../lib/money'
 import { assign } from '../storage/records'
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
   value: number
 }
 
-/** The amount given to a category this month; typed straight into the row. */
+/** The amount given to a category this month; typed straight into the row. „+25“ or „-10“ changes it. */
 export function AssignInput({ month, categoryId, name, value }: Props) {
   const [text, setText] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
@@ -24,7 +24,7 @@ export function AssignInput({ month, categoryId, name, value }: Props) {
       return
     }
     const trimmed = text.trim()
-    const cents = trimmed === '' ? 0 : parseAmount(trimmed)
+    const cents = trimmed === '' ? 0 : parseAmountExpression(trimmed, value)
     if (cents === null) {
       setInvalid(true)
       setText(null)
