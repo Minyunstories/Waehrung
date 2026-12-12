@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatAmount, formatPlain, parseAmount } from './money'
+import { formatAmount, formatPlain, parseAmount, parseAmountExpression } from './money'
 
 test('parses German and English input to cents', () => {
   expect(parseAmount('12,5')).toBe(1250)
@@ -30,4 +30,24 @@ test('formats cents the German way', () => {
   expect(formatAmount(5)).toBe('0,05 €')
   expect(formatPlain(-123456)).toBe('-1234,56')
   expect(formatPlain(1250)).toBe('12,50')
+})
+
+test('a leading + or − changes the current amount, other sums replace it', () => {
+  expect(parseAmountExpression('+25', 5000)).toBe(7500)
+  expect(parseAmountExpression('-10,50', 5000)).toBe(3950)
+  expect(parseAmountExpression('− 60', 5000)).toBe(-1000)
+  expect(parseAmountExpression('+1.000', 0)).toBe(100000)
+  expect(parseAmountExpression('75', 5000)).toBe(7500)
+  expect(parseAmountExpression('50,00+25', 5000)).toBe(7500)
+  expect(parseAmountExpression('100-20+5', 0)).toBe(8500)
+  expect(parseAmountExpression('0-25', 5000)).toBe(-2500)
+  expect(parseAmountExpression('-50', 5000)).toBe(0)
+})
+
+test('rejects broken sums', () => {
+  expect(parseAmountExpression('+', 5000)).toBeNull()
+  expect(parseAmountExpression('50+', 5000)).toBeNull()
+  expect(parseAmountExpression('--5', 5000)).toBeNull()
+  expect(parseAmountExpression('5+abc', 5000)).toBeNull()
+  expect(parseAmountExpression('', 5000)).toBeNull()
 })
