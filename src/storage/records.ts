@@ -199,7 +199,9 @@ export interface PayeeSuggestion {
 export async function payeeSuggestions(text: string, limit = 6): Promise<PayeeSuggestion[]> {
   const needle = text.trim().toLocaleLowerCase('de')
   const found = new Map<string, { payee: string; count: number; last: Transaction }>()
-  for (const t of await listLive('transactions')) {
+  const categories = new Set((await listLive('categories')).map((c) => c.id))
+  for (const t of await listAll('transactions')) {
+    if (t.deleted && !t.archived) continue
     if (!t.payee || t.transferId || t.payee === 'Anfangssaldo' || t.payee === 'Abgleich') continue
     const key = t.payee.toLocaleLowerCase('de')
     if (needle && !key.includes(needle)) continue
@@ -213,7 +215,11 @@ export async function payeeSuggestions(text: string, limit = 6): Promise<PayeeSu
   return [...found.values()]
     .sort((a, b) => b.count - a.count || a.payee.localeCompare(b.payee, 'de'))
     .slice(0, limit)
-    .map((entry) => ({ payee: entry.payee, categoryId: entry.last.categoryId === SPLIT ? null : entry.last.categoryId }))
+    .map(({ payee, last }) => {
+      // Deleting a category moves only live transactions, so an archived one can still name it.
+      const gone = last.archived && last.categoryId !== READY && !categories.has(last.categoryId ?? '')
+      return { payee, categoryId: last.categoryId === SPLIT || gone ? null : last.categoryId }
+    })
 }
 
 export async function addGroup(name: string): Promise<string> {

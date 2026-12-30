@@ -162,3 +162,9 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* Many accounts on a small phone: the dialog scrolls. */
+.restart-dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
