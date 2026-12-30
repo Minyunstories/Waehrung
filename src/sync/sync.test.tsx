@@ -34,11 +34,11 @@ test('a new device connects from the welcome screen and fetches the numbers', as
     </SyncProvider>,
   )
   await user.click(await screen.findByRole('button', { name: 'Mit meinem Daten-Repository verbinden' }))
-  await user.type(screen.getByLabelText('Repository'), 'Minyunstories/MeineZahlen')
+  await user.type(screen.getByLabelText('Repository'), 'jemand/meine-daten')
   await user.type(screen.getByLabelText('Zugangsschlüssel'), 'github_pat_test1234')
   await user.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(async () => expect((await listLive('accounts')).map((a) => a.name)).toEqual(['Girokonto']))
-  expect(loadSettings()).toEqual({ owner: 'Minyunstories', repo: 'MeineZahlen', token: 'github_pat_test1234' })
+  expect(loadSettings()).toEqual({ owner: 'jemand', repo: 'meine-daten', token: 'github_pat_test1234' })
   expect(await screen.findByText('500,00 €')).toBeInTheDocument()
 })
 
