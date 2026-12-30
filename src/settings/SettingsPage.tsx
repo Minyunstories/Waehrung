@@ -3,6 +3,7 @@ import type { BudgetSnapshot } from '../app/useBudget'
 import { downloadBackup } from '../sync/backup'
 import { RestartDialog } from './RestartDialog'
 import { CategoriesSection } from './CategoriesSection'
+import { RestoreBackup } from './RestoreBackup'
 import { SyncSection } from './SyncSection'
 import './settings.css'
 
@@ -33,6 +34,7 @@ export function SettingsPage({ data }: { data: BudgetSnapshot }) {
           <button onClick={() => void download()} disabled={backup === 'packing'}>
             {backup === 'packing' ? 'Wird gepackt …' : 'Sicherung herunterladen'}
           </button>
+          <RestoreBackup />
         </div>
         {backup === 'failed' && (
           <p className="status-error" role="alert">
