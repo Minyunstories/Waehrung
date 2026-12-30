@@ -60,7 +60,7 @@ export function RestartDialog({ data, onClose }: { data: BudgetSnapshot; onClose
       <form className="dialog restart-dialog" role="dialog" aria-modal="true" aria-label="Neu starten" onSubmit={(e) => void submit(e)} noValidate>
         <h2>Neu starten</h2>
         <p className="muted">
-          Alle Buchungen bis heute und alles zugewiesene Geld werden gelöscht, auf allen Geräten. Der bisherige Stand wird vorher als ZIP-Datei heruntergeladen.
+          Alle Buchungen bis heute und alles zugewiesene Geld werden gelöscht, auf allen Geräten. Der bisherige Stand wird vorher als ZIP-Datei heruntergeladen und lässt sich unter „Sicherung“ wieder einlesen.
         </p>
         {sync?.settings && <p className="muted small">Hast du auf einem anderen Gerät etwas eingetragen? Dann synchronisiere dort zuerst.</p>}
         {accounts.map((account, index) => (
