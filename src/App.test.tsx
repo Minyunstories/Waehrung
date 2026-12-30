@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HashRouter } from 'react-router-dom'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { AppRoutes } from './App'
 import { thisMonth, today } from './lib/months'
 import { clearAll, getRecord, listLive } from './storage/db'
@@ -431,4 +431,42 @@ test('ticking several categories gives each the same amount', async () => {
   expect((await getRecord('assignments', `${thisMonth()}:${food}`))?.amount).toBe(2500)
   await user.click(within(bar).getByRole('button', { name: 'Auswahl aufheben' }))
   expect(screen.queryByRole('region', { name: 'Auswahl' })).not.toBeInTheDocument()
+})
+
+test('„Neustart“ asks for every balance, saves the old state first and starts with an empty budget', async () => {
+  const user = userEvent.setup()
+  const createUrl = vi.fn(() => 'blob:x')
+  Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() })
+  const { food, giro } = await setUp()
+  await saveTransaction({ accountId: giro, date: today(), amount: -1500, payee: 'Rewe', categoryId: food, memo: '', cleared: 'open' })
+  renderApp('/einstellungen')
+  await user.click(await screen.findByRole('button', { name: 'Neu starten …' }))
+  const dialog = screen.getByRole('dialog', { name: 'Neu starten' })
+  await user.click(within(dialog).getByRole('button', { name: 'Neu starten' }))
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte den Kontostand von „Girokonto“ eingeben')
+  expect(createUrl).not.toHaveBeenCalled()
+  expect(await listLive('transactions')).toHaveLength(2)
+
+  await user.type(within(dialog).getByLabelText('Girokonto: Kontostand heute'), '845,20')
+  await user.click(within(dialog).getByRole('button', { name: 'Neu starten' }))
+  expect(await screen.findByText('845,20 €')).toBeInTheDocument()
+  expect(createUrl).toHaveBeenCalledOnce()
+  expect(await screen.findByText('Lebensmittel')).toBeInTheDocument()
+  expect(await listLive('transactions')).toHaveLength(1)
+})
+
+test('without a backup nothing is restarted', async () => {
+  const user = userEvent.setup()
+  Object.assign(URL, {
+    createObjectURL: () => {
+      throw new Error('no space')
+    },
+  })
+  await setUp()
+  renderApp('/einstellungen')
+  await user.click(await screen.findByRole('button', { name: 'Neu starten …' }))
+  await user.type(screen.getByLabelText('Girokonto: Kontostand heute'), '1')
+  await user.click(screen.getByRole('button', { name: 'Neu starten' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Es wurde nichts geändert')
+  expect((await listLive('transactions'))[0].amount).toBe(100000)
 })

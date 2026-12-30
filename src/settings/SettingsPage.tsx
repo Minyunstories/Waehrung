@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import type { BudgetSnapshot } from '../app/useBudget'
 import { downloadBackup } from '../sync/backup'
+import { RestartDialog } from './RestartDialog'
 import { CategoriesSection } from './CategoriesSection'
 import { SyncSection } from './SyncSection'
 import './settings.css'
 
 export function SettingsPage({ data }: { data: BudgetSnapshot }) {
   const [backup, setBackup] = useState<'idle' | 'packing' | 'failed'>('idle')
+  const [restarting, setRestarting] = useState(false)
   const download = async () => {
     setBackup('packing')
     try {
@@ -38,6 +40,16 @@ export function SettingsPage({ data }: { data: BudgetSnapshot }) {
           </p>
         )}
       </section>
+      <section className="settings-section" aria-labelledby="restart-heading">
+        <h2 id="restart-heading">Neustart</h2>
+        <p className="muted small">
+          Mit einem leeren Budget neu beginnen. Konten, Kategorien, Ziele, Wiederkehrendes und Buchungen in der Zukunft bleiben.
+        </p>
+        <div className="button-row">
+          <button onClick={() => setRestarting(true)}>Neu starten …</button>
+        </div>
+      </section>
+      {restarting && <RestartDialog data={data} onClose={() => setRestarting(false)} />}
     </div>
   )
 }

@@ -76,6 +76,8 @@ export interface Transaction extends Base {
   /** Both halves of a transfer share this id. */
   transferId?: string
   transferAccountId?: string
+  /** Deleted by a „Neustart“, not by hand: its payee is still suggested. */
+  archived?: true
 }
 
 export type Rhythm = 'week' | 'month' | 'quarter' | 'year'
